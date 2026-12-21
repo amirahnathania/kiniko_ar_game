@@ -112,3 +112,11 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# KINIKO - Local Files
+/Library_backup/
+.DS_Store
+
+# Unity scene recovery backups
+/Assets/_Recovery/
+/Assets/_Recovery.meta
