@@ -25,10 +25,10 @@ namespace Mediapipe.Unity.Sample.PoseLandmarkDetection
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN || UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
       Tasks.Core.BaseOptions.Delegate.CPU;
 #else
-    Tasks.Core.BaseOptions.Delegate.GPU;
+    Tasks.Core.BaseOptions.Delegate.CPU;
 #endif
 
-    public ImageReadMode ImageReadMode { get; set; } = ImageReadMode.CPUAsync;
+    public ImageReadMode ImageReadMode { get; set; } = ImageReadMode.CPU;
 
     public ModelType Model { get; set; } = ModelType.BlazePoseFull;
     public Tasks.Vision.Core.RunningMode RunningMode { get; set; } = Tasks.Vision.Core.RunningMode.LIVE_STREAM;

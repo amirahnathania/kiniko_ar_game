@@ -14,14 +14,14 @@ namespace Mediapipe.Unity.Sample.HandLandmarkDetection
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN || UNITY_EDITOR_OSX || UNITY_STANDALONE_OSX
       Tasks.Core.BaseOptions.Delegate.CPU;
 #else
-    Tasks.Core.BaseOptions.Delegate.GPU;
+    Tasks.Core.BaseOptions.Delegate.CPU;
 #endif
 
-    public ImageReadMode ImageReadMode { get; set; } = ImageReadMode.CPUAsync;
+    public ImageReadMode ImageReadMode { get; set; } = ImageReadMode.CPU;
 
     public Tasks.Vision.Core.RunningMode RunningMode { get; set; } = Tasks.Vision.Core.RunningMode.LIVE_STREAM;
 
-    public int NumHands { get; set; } = 1;
+    public int NumHands { get; set; } = 2;
     public float MinHandDetectionConfidence { get; set; } = 0.5f;
     public float MinHandPresenceConfidence { get; set; } = 0.5f;
     public float MinTrackingConfidence { get; set; } = 0.5f;

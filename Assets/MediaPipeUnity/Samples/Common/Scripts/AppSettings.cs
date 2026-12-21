@@ -31,6 +31,10 @@ namespace Mediapipe.Unity.Sample
     [SerializeField] private int _glogStderrthreshold = Glog.Stderrthreshold;
     [SerializeField] private int _glogV = Glog.V;
 
+    [Header("Android Camera2 Settings")]
+    [SerializeField] private bool _useAndroidCamera2 = false;
+    [SerializeField] private string _androidCameraId = "103";
+
     [Header("WebCam Source")]
     [Tooltip("For the default resolution, the one whose width is closest to this value will be chosen")]
 
@@ -76,10 +80,20 @@ namespace Mediapipe.Unity.Sample
       Glog.V = _glogV;
     }
 
-    public WebCamSource BuildWebCamSource() => new WebCamSource(
-      _preferredDefaultWebCamWidth,
-      _defaultAvailableWebCamResolutions
-    );
+    public WebCamSource BuildWebCamSource()
+    {
+    #if UNITY_ANDROID && !UNITY_EDITOR
+      if (_useAndroidCamera2)
+      {
+        return new LogitechImageSource(_androidCameraId);
+      }
+    #endif
+
+      return new WebCamSource(
+        _preferredDefaultWebCamWidth,
+        _defaultAvailableWebCamResolutions
+      );
+    }
 
     public StaticImageSource BuildStaticImageSource() => new StaticImageSource(
       _availableStaticImageSources,
