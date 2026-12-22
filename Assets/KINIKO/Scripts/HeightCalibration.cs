@@ -11,17 +11,19 @@ namespace Kiniko.Gameplay
         [SerializeField] private float jarakMeter = 0.25f;       // 25 cm di atas kepala
         [SerializeField] private float hidungKePuncak = 0.13f;   // hidung ke ubun-ubun
         [SerializeField] private int jumlahSampel = 30;
+        [SerializeField] private bool balikX = false;            // centang kalau kiri-kanan terbalik
 
         public bool Selesai { get; private set; }
         public static HeightCalibration Instance;
 
         private readonly object kunci = new object();
         private readonly List<float> target = new List<float>();
-        private float sampel;
+        private readonly List<float> targetX = new List<float>();
+        private Vector2 sampel;           // x = kiri-kanan, y = tinggi
         private bool adaSampel;
         private volatile string status = "Belum ada data kamera";
 
-        private float hasil;              // posisi hasil kalibrasi
+        private float hasil;              // tinggi hasil kalibrasi
         private float terakhirTerlihat;
         private float mulaiBeda = -1f;
 
@@ -61,12 +63,13 @@ namespace Kiniko.Gameplay
             if (bahuMeter < 0.1f) { status = "Hadap ke kamera"; return; }
 
             float y = img[0].y - (hidungKePuncak + jarakMeter) * bahuLayar / bahuMeter;
-            lock (kunci) { sampel = y; adaSampel = true; }
+            lock (kunci) { sampel = new Vector2(img[0].x, y); adaSampel = true; }
         }
 
         public void Ulangi()
         {
             target.Clear();
+            targetX.Clear();
             Selesai = false;
             mulaiBeda = -1f;
             kotakCek.gameObject.SetActive(false);
@@ -74,7 +77,7 @@ namespace Kiniko.Gameplay
 
         private void Update()
         {
-            float s = 0f;
+            Vector2 s = Vector2.zero;
             bool baru;
             lock (kunci)
             {
@@ -93,26 +96,36 @@ namespace Kiniko.Gameplay
             if (Selesai)
             {
                 // tinggi berubah cukup lama: kemungkinan pemain sudah ganti
-                if (Mathf.Abs(s - hasil) < 0.07f) mulaiBeda = -1f;
+                if (Mathf.Abs(s.y - hasil) < 0.07f) mulaiBeda = -1f;
                 else if (mulaiBeda < 0f) mulaiBeda = Time.time;
                 else if (Time.time - mulaiBeda > 2.5f) Ulangi();
                 return;
             }
 
-            target.Add(s);
+            target.Add(s.y);
+            targetX.Add(s.x);
             status = "Kalibrasi " + target.Count + "/" + jumlahSampel;
             if (target.Count < jumlahSampel) return;
 
             target.Sort();
+            targetX.Sort();
             if (target[target.Count * 9 / 10] - target[target.Count / 10] > 0.06f)
             {
                 target.Clear(); // masih bergerak
+                targetX.Clear();
                 return;
             }
 
             hasil = target[target.Count / 2];
-            float y = Mathf.Clamp(1f - hasil, 0f, 0.85f);
-            kotakCek.anchorMin = kotakCek.anchorMax = new Vector2(0.5f, y);
+            float x = targetX[targetX.Count / 2];
+            if (balikX) x = 1f - x;
+
+            // gambar kamera lebih sempit dari layar, jadi x disesuaikan
+            var induk = (RectTransform)kotakCek.parent;
+            float layarX = 0.5f + (x - 0.5f) * induk.rect.height * cameraAspect / induk.rect.width;
+            float layarY = Mathf.Clamp(1f - hasil, 0f, 0.85f);
+
+            kotakCek.anchorMin = kotakCek.anchorMax = new Vector2(layarX, layarY);
             kotakCek.pivot = new Vector2(0.5f, 0f);
             kotakCek.anchoredPosition = Vector2.zero;
             kotakCek.gameObject.SetActive(true);
@@ -122,9 +135,13 @@ namespace Kiniko.Gameplay
 
         private void OnGUI()
         {
-            float lebar = Screen.width * 0.22f;
-            float tinggi = Screen.height * 0.18f;
-            var area = new Rect(Screen.width - lebar - Screen.width * 0.02f,
+            // ukuran gambar kamera di layar (di tengah)
+            float lebarGambar = Mathf.Min(Screen.width, Screen.height * cameraAspect);
+            float kananGambar = (Screen.width + lebarGambar) / 2f;
+
+            float lebar = lebarGambar * 0.25f;
+            float tinggi = Screen.height * 0.16f;
+            var area = new Rect(kananGambar - lebar - lebarGambar * 0.02f,
                                 (Screen.height - tinggi) / 2f, lebar, tinggi);
 
             // latar biru
