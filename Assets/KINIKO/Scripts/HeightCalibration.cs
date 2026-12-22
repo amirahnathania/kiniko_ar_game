@@ -8,7 +8,7 @@ namespace Kiniko.Gameplay
     {
         [SerializeField] private RectTransform kotakCek;
         [SerializeField] private float cameraAspect = 16f / 9f;
-        [SerializeField] private float jarakMeter = 0.25f;       // jarak di atas kepala
+        [SerializeField] private float jarakMeter = 0.25f;       // 25 cm di atas kepala
         [SerializeField] private float hidungKePuncak = 0.13f;   // hidung ke ubun-ubun
         [SerializeField] private int jumlahSampel = 30;
 
@@ -122,8 +122,25 @@ namespace Kiniko.Gameplay
 
         private void OnGUI()
         {
-            var gaya = new GUIStyle(GUI.skin.box) { fontSize = 40 };
-            GUI.Box(new Rect(20, 20, 1100, 70), status, gaya);
+            float lebar = Screen.width * 0.22f;
+            float tinggi = Screen.height * 0.18f;
+            var area = new Rect(Screen.width - lebar - Screen.width * 0.02f,
+                                (Screen.height - tinggi) / 2f, lebar, tinggi);
+
+            // latar biru
+            GUI.color = new Color(0.10f, 0.53f, 0.88f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            var gaya = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.RoundToInt(Screen.height * 0.035f),
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
+            };
+            gaya.normal.textColor = Color.white;
+            GUI.Label(area, status, gaya);
         }
     }
 }
