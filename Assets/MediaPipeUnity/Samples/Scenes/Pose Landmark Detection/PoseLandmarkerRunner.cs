@@ -134,6 +134,7 @@ namespace Mediapipe.Unity.Sample.PoseLandmarkDetection
             if (taskApi.TryDetect(image, imageProcessingOptions, ref result))
             {
               _poseLandmarkerResultAnnotationController.DrawNow(result);
+              Kiniko.Gameplay.HeightCalibration.Instance?.TerimaPose(result);
             }
             else
             {
@@ -145,6 +146,7 @@ namespace Mediapipe.Unity.Sample.PoseLandmarkDetection
             if (taskApi.TryDetectForVideo(image, GetCurrentTimestampMillisec(), imageProcessingOptions, ref result))
             {
               _poseLandmarkerResultAnnotationController.DrawNow(result);
+              Kiniko.Gameplay.HeightCalibration.Instance?.TerimaPose(result);
             }
             else
             {
@@ -162,6 +164,7 @@ namespace Mediapipe.Unity.Sample.PoseLandmarkDetection
     private void OnPoseLandmarkDetectionOutput(PoseLandmarkerResult result, Image image, long timestamp)
     {
       _poseLandmarkerResultAnnotationController.DrawLater(result);
+      Kiniko.Gameplay.HeightCalibration.Instance?.TerimaPose(result);
       DisposeAllMasks(result);
     }
 
