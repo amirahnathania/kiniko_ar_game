@@ -1,19 +1,16 @@
 using Mediapipe.Tasks.Vision.PoseLandmarker;
-using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 
 namespace Kiniko.Gameplay
 {
-    // Prototype sementara. Pasang di GameObject DemoMoveAndJump.
+    // Pengendali permainan. UI terpisah; sumber soal demo dapat diganti dengan API.
     public class MoveAndJumpDemo : MonoBehaviour
     {
         [Header("Referensi")]
         [SerializeField] private RectTransform kotakCek;
-        [SerializeField] private Sprite bubbleJawaban;
+        [SerializeField] private MoveAndJumpUI ui;
         [SerializeField] private Sprite gambarHidung;
-        [SerializeField] private TMP_FontAsset font;
 
         [Header("Pengujian")]
         [SerializeField] private bool ujiKeyboard = true;
@@ -27,25 +24,14 @@ namespace Kiniko.Gameplay
         [SerializeField] private float minimalKakiTerangkat = 0.025f;
         [SerializeField] private float toleransiKotak = 0.02f;
 
-        [Header("Warna")]
-        [SerializeField] private Color warnaTerpilih = new Color32(23, 121, 189, 255);
-        [SerializeField] private Color warnaTeks = new Color32(44, 44, 53, 255);
-
-        private enum State { BelumMulai, Countdown, Bermain, Feedback, Selesai }
+        private enum State { BelumMulai, Countdown, Bermain, Feedback, Jeda, Selesai }
         private State state = State.BelumMulai;
-        private GameObject canvasObject, layarGame;
-        private RectTransform root;
-        private TextMeshProUGUI judulSoal, progres, timer, skor, info, teksTengah;
-        private TextMeshProUGUI teksKiri, teksKanan;
-        private Image gambarSoal, pilihanKiri, pilihanKanan;
-        private Image[] hati;
-        private Sprite heartSprite;
-        private Texture2D heartTexture;
-        private MoveAndJumpQuestion[] daftar;
+        private State sebelumJeda;
+        private MoveAndJumpQuestion[] daftar, dataAsli;
         private int nomor, nyawa, benar, pilihan = -1, jawabanBenar;
-        private float sisaWaktu, sisaTahap, posisiTengah, kakiAwal;
-        private bool punyaKakiAwal, siapLompat;
-        private int simulasiPosisi; // -1 = kiri, 0 = tengah, 1 = kanan
+        private float sisaWaktu, sisaTahap, posisiTengah, kakiAwal, sisaFeedbackJeda;
+        private bool punyaKakiAwal, siapLompat, lanjutCountdown;
+        private int simulasiPosisi;
         private float abaikanPoseSampai;
 
         // Data ditulis dari callback MediaPipe (bisa berjalan di thread lain)
@@ -131,17 +117,54 @@ namespace Kiniko.Gameplay
             return frame.valid && umur <= 0.5;
         }
 
-        // Hubungkan method ini ke On Mulai Bermain pada CalibrationButton.
+        // Event pada CalibrationButton tetap memanggil method lama ini.
         public void MulaiDemo()
+        {
+            MulaiDenganSoal(MoveAndJumpDemoQuestions.BuatSoal(gambarHidung));
+        }
+
+        // Ketika API sudah tersedia, panggil method ini dengan data dari API
+        // setelah kalibrasi selesai. UI tidak perlu mengambil soal sendiri.
+        public void MulaiDenganSoal(MoveAndJumpQuestion[] soal)
         {
             if (state != State.BelumMulai) return;
             if (kotakCek == null)
             {
-                Debug.LogError("Demo Move & Jump: isi referensi Kotak Cek di Inspector.");
+                Debug.LogError("Move & Jump: isi Kotak Cek di Inspector.");
                 return;
             }
+            if (ui == null) ui = GetComponent<MoveAndJumpUI>();
+            if (ui == null)
+            {
+                Debug.LogError("Move & Jump: pasang MoveAndJumpUI pada GameObject DemoMoveAndJump.");
+                return;
+            }
+            if (soal == null || soal.Length == 0 || soal.Length > 15)
+            {
+                Debug.LogError("Move & Jump: jumlah soal harus 1 sampai 15.");
+                return;
+            }
+            foreach (var q in soal)
+            {
+                if (q == null || string.IsNullOrWhiteSpace(q.Pertanyaan) ||
+                    string.IsNullOrWhiteSpace(q.Jawaban1) || string.IsNullOrWhiteSpace(q.Jawaban2) ||
+                    q.IndeksBenar < 0 || q.IndeksBenar > 1)
+                {
+                    Debug.LogError("Move & Jump: data soal atau jawaban tidak valid.");
+                    return;
+                }
+            }
 
-            daftar = MoveAndJumpDemoQuestions.BuatSoal(gambarHidung);
+            if (!ui.Siapkan(kotakCek, Mathf.Clamp(nyawaAwal,1,15),
+                Jeda, Lanjutkan, UlangiPermainan, KembaliKeMenu)) return;
+
+            dataAsli = (MoveAndJumpQuestion[])soal.Clone();
+            MulaiSesi();
+        }
+
+        private void MulaiSesi()
+        {
+            daftar = (MoveAndJumpQuestion[])dataAsli.Clone();
             if (acakSoal)
             {
                 for (int i = daftar.Length - 1; i > 0; i--)
@@ -154,16 +177,21 @@ namespace Kiniko.Gameplay
             }
 
             nomor = benar = 0;
-            nyawa = Mathf.Max(1, nyawaAwal);
+            nyawa = Mathf.Clamp(nyawaAwal,1,15);
             posisiTengah = kotakCek.anchorMin.x;
             punyaKakiAwal = AmbilPose(out PoseFrame awal);
             if (punyaKakiAwal) kakiAwal = awal.feetY;
-
-            BuatUI();
-            layarGame.SetActive(false);
+            pilihan = -1;
+            siapLompat = false;
+            abaikanPoseSampai = 0f;
+            ui.TampilkanPause(false);
+            ui.TampilkanGameplay(false);
+            ui.SetNyawa(nyawa);
+            ui.SetTimer(waktuPerSoal);
+            ui.SetPilihan(-1);
+            ui.SetCountdown(3);
+            lanjutCountdown = false;
             sisaTahap = 3f;
-            teksTengah.text = "3";
-            teksTengah.gameObject.SetActive(true);
             state = State.Countdown;
         }
 
@@ -172,17 +200,26 @@ namespace Kiniko.Gameplay
             if (state == State.Countdown)
             {
                 sisaTahap -= Time.unscaledDeltaTime;
-                teksTengah.text = Mathf.Max(1, Mathf.CeilToInt(sisaTahap)).ToString();
+                ui.SetCountdown(Mathf.Max(1, Mathf.CeilToInt(sisaTahap)));
                 if (sisaTahap <= 0f)
                 {
-                    if (AmbilPose(out PoseFrame awal))
+                    ui.SetCountdown(0);
+                    ui.TampilkanGameplay(true);
+                    if (lanjutCountdown)
                     {
-                        kakiAwal = awal.feetY;
-                        punyaKakiAwal = true;
+                        state = sebelumJeda;
+                        if (state == State.Feedback) sisaTahap = sisaFeedbackJeda;
+                        lanjutCountdown = false;
                     }
-                    teksTengah.gameObject.SetActive(false);
-                    layarGame.SetActive(true);
-                    TampilkanSoal();
+                    else
+                    {
+                        if (AmbilPose(out PoseFrame awal))
+                        {
+                            kakiAwal = awal.feetY;
+                            punyaKakiAwal = true;
+                        }
+                        TampilkanSoal();
+                    }
                 }
                 return;
             }
@@ -199,24 +236,23 @@ namespace Kiniko.Gameplay
                 return;
             }
 
+            // Termasuk ketika Jeda: timer berhenti dan jawaban tidak diproses.
             if (state != State.Bermain) return;
 
             sisaWaktu -= Time.unscaledDeltaTime;
-            TampilkanTimer();
+            ui.SetTimer(sisaWaktu);
             if (sisaWaktu <= 0f)
             {
                 NilaiJawaban(true);
                 return;
             }
-
             if (ujiKeyboard && ProsesKeyboard()) return;
             if (Time.unscaledTime < abaikanPoseSampai) return;
-
             if (AmbilPose(out PoseFrame pose)) ProsesPose(pose);
             else
             {
                 siapLompat = false;
-                info.text = "Berdiri di area kamera agar seluruh tubuh terlihat.";
+                ui.SetInfo("Berdiri di area kamera agar seluruh tubuh terlihat.");
             }
         }
 
@@ -227,24 +263,15 @@ namespace Kiniko.Gameplay
             siapLompat = false;
             sisaWaktu = Mathf.Max(1f, waktuPerSoal);
             simulasiPosisi = 0;
-
             var q = daftar[nomor];
             bool tukar = Random.Range(0, 2) == 1;
-            teksKiri.text = tukar ? q.Jawaban2 : q.Jawaban1;
-            teksKanan.text = tukar ? q.Jawaban1 : q.Jawaban2;
+            string kiri = tukar ? q.Jawaban2 : q.Jawaban1;
+            string kanan = tukar ? q.Jawaban1 : q.Jawaban2;
             jawabanBenar = tukar ? 1 - q.IndeksBenar : q.IndeksBenar;
-            judulSoal.text = q.Pertanyaan;
-            gambarSoal.sprite = q.Gambar;
-            gambarSoal.gameObject.SetActive(q.Gambar != null);
-            RectTransform rt = judulSoal.rectTransform;
-            Tempat(rt, new Vector2(0.08f, 0.04f),
-                new Vector2(0.92f, q.Gambar == null ? 0.96f : 0.40f));
-
-            progres.text = $"Soal {nomor + 1}/{daftar.Length}";
-            UpdateSkor();
-            TampilkanTimer();
-            UpdatePilihan();
-            info.text = "Geser ke kiri atau kanan untuk memilih jawaban.";
+            ui.TampilkanSoal(q.Pertanyaan, q.Gambar, nomor + 1, daftar.Length, kiri, kanan);
+            ui.SetNyawa(nyawa);
+            ui.SetTimer(sisaWaktu);
+            ui.SetInfo("Geser ke kiri atau kanan untuk memilih jawaban.");
         }
 
         private void ProsesPose(PoseFrame pose)
@@ -284,11 +311,11 @@ namespace Kiniko.Gameplay
             }
             if (pilihan < 0)
             {
-                info.text = "Geser ke kiri atau kanan untuk memilih jawaban.";
+                ui.SetInfo("Geser ke kiri atau kanan untuk memilih jawaban.");
                 return;
             }
 
-            info.text = "Pilihan tersimpan. Kembali ke tengah lalu lompat ringan ke Kotak Cek.";
+            ui.SetInfo("Lompat ringan untuk menyentuh Kotak Cek.");
             float batasY = kotakCek.anchorMin.y;
             // Harus kembali ke bawah kotak dahulu, tidak menghitung kontak terus-menerus.
             if (headY < batasY - Mathf.Max(0.035f, toleransiKotak) &&
@@ -312,17 +339,9 @@ namespace Kiniko.Gameplay
             if (pilihan != sisi)
             {
                 pilihan = sisi;
-                UpdatePilihan();
+                ui.SetPilihan(pilihan);
             }
-            info.text = "Kembali ke tengah, lalu konfirmasi pada Kotak Cek.";
-        }
-
-        private void UpdatePilihan()
-        {
-            pilihanKiri.color = pilihan == 0 ? warnaTerpilih : Color.white;
-            pilihanKanan.color = pilihan == 1 ? warnaTerpilih : Color.white;
-            teksKiri.color = pilihan == 0 ? Color.white : warnaTeks;
-            teksKanan.color = pilihan == 1 ? Color.white : warnaTeks;
+            ui.SetInfo("Kembali ke tengah, lalu konfirmasi pada Kotak Cek.");
         }
 
         private bool ProsesKeyboard()
@@ -352,7 +371,7 @@ namespace Kiniko.Gameplay
             if (tengah)
             {
                 simulasiPosisi = 0;
-                info.text = "Di tengah. Tekan Space untuk simulasi konfirmasi.";
+                ui.SetInfo("Di tengah. Tekan Space untuk simulasi konfirmasi.");
             }
             if (cek && simulasiPosisi == 0 && pilihan >= 0) NilaiJawaban(false);
             return true;
@@ -366,172 +385,49 @@ namespace Kiniko.Gameplay
             bool betul = !waktuHabis && pilihan == jawabanBenar;
             if (betul) benar++;
             else nyawa--;
-            UpdateSkor();
-            info.text = waktuHabis ? "Waktu habis!" : betul ? "Benar!" : "Belum tepat!";
-            if (betul && pilihan == 0) pilihanKiri.color = new Color32(44, 168, 103, 255);
-            if (betul && pilihan == 1) pilihanKanan.color = new Color32(44, 168, 103, 255);
-            // Tidak menampilkan jawaban benar ketika salah.
-            if (!betul && !waktuHabis && pilihan == 0) pilihanKiri.color = new Color32(203, 63, 69, 255);
-            if (!betul && !waktuHabis && pilihan == 1) pilihanKanan.color = new Color32(203, 63, 69, 255);
+            ui.SetNyawa(nyawa);
+            ui.SetFeedback(betul,waktuHabis);
         }
 
-        private void UpdateSkor()
+        private void Jeda()
         {
-            skor.text = $"Skor: {benar}/{daftar.Length}";
-            for (int i = 0; i < hati.Length; i++)
-                hati[i].color = i < nyawa ? new Color32(228, 64, 89, 255) : new Color32(145, 145, 150, 255);
+            if (state != State.Bermain && state != State.Feedback) return;
+            sebelumJeda = state;
+            sisaFeedbackJeda = sisaTahap;
+            siapLompat = false;
+            state = State.Jeda;
+            ui.TampilkanPause(true);
         }
 
-        private void TampilkanTimer()
+        private void Lanjutkan()
         {
-            int detik = Mathf.Max(0, Mathf.CeilToInt(sisaWaktu));
-            timer.text = $"{detik / 60:00}:{detik % 60:00}";
+            if (state != State.Jeda) return;
+            ui.TampilkanPause(false);
+            ui.SetCountdown(3);
+            lanjutCountdown = true;
+            sisaTahap = 3f;
+            state = State.Countdown;
+        }
+
+        private void UlangiPermainan()
+        {
+            if (state != State.Jeda) return;
+            MulaiSesi();
+        }
+
+        private void KembaliKeMenu()
+        {
+            if (Application.CanStreamedLevelBeLoaded("MainMenu"))
+                SceneManager.LoadScene("MainMenu");
+            else
+                Debug.LogError("MainMenu belum ada di Build Profiles.");
         }
 
         private void Akhiri()
         {
             state = State.Selesai;
-            layarGame.SetActive(false);
             kotakCek.gameObject.SetActive(false);
-            Image card = Kotak("HasilDemo", root, new Vector2(.25f,.28f), new Vector2(.75f,.74f), Color.white);
-            Teks("JudulHasil", card.rectTransform, "Permainan Selesai", new Vector2(.05f,.65f),
-                new Vector2(.95f,.95f), 60, warnaTeks);
-            Teks("SkorHasil", card.rectTransform, $"Skor: {benar}/{daftar.Length}", new Vector2(.05f,.35f),
-                new Vector2(.95f,.65f), 65, warnaTeks);
-            var kembali = Kotak("Kembali", card.rectTransform, new Vector2(.2f,.08f), new Vector2(.8f,.3f), warnaTerpilih);
-            Button b = kembali.gameObject.AddComponent<Button>();
-            b.targetGraphic = kembali;
-            b.transition = Selectable.Transition.None;
-            kembali.raycastTarget = true;
-            b.onClick.AddListener(() =>
-            {
-                if (Application.CanStreamedLevelBeLoaded("MainMenu"))
-                    SceneManager.LoadScene("MainMenu");
-                else Debug.LogError("MainMenu belum ada di Build Profiles.");
-            });
-            Teks("LabelKembali", kembali.rectTransform, "Kembali ke Main Menu", Vector2.zero, Vector2.one, 40, Color.white);
-        }
-
-        private void BuatUI()
-        {
-            canvasObject = new GameObject("CanvasDemoMoveAndJump",
-                typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            Canvas c = canvasObject.GetComponent<Canvas>();
-            c.renderMode = RenderMode.ScreenSpaceOverlay;
-            c.sortingOrder = 101;
-            CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920,1080);
-            scaler.matchWidthOrHeight = 0.5f;
-            root = canvasObject.GetComponent<RectTransform>();
-
-            layarGame = new GameObject("Gameplay", typeof(RectTransform));
-            layarGame.transform.SetParent(root, false);
-            var game = (RectTransform)layarGame.transform;
-            Tempat(game, Vector2.zero, Vector2.one);
-
-            heartTexture = BuatTeksturHati();
-            heartSprite = Sprite.Create(heartTexture, new Rect(0,0,64,64), new Vector2(.5f,.5f));
-            hati = new Image[nyawa];
-            for (int i = 0; i < hati.Length; i++)
-            {
-                float x = .024f + i * (.21f / hati.Length);
-                hati[i] = Kotak("Nyawa" + (i+1), game, new Vector2(x,.9f),
-                    new Vector2(x + .19f/hati.Length,.975f), Color.white);
-                hati[i].sprite = heartSprite;
-                hati[i].preserveAspect = true;
-            }
-            skor = Teks("Skor", game, "", new Vector2(.02f,.84f), new Vector2(.25f,.9f), 30, Color.white);
-            var card = Kotak("KartuSoal", game, new Vector2(.26f,.72f), new Vector2(.74f,.947f), Color.white);
-            judulSoal = Teks("Pertanyaan", card.rectTransform, "", new Vector2(.08f,.04f), new Vector2(.92f,.96f), 54, warnaTeks);
-            gambarSoal = Kotak("GambarSoal", card.rectTransform, new Vector2(.37f,.41f), new Vector2(.63f,.94f), Color.white);
-            gambarSoal.preserveAspect = true;
-            var p = Kotak("BadgeSoal", game, new Vector2(.415f,.935f), new Vector2(.585f,.985f), warnaTerpilih);
-            progres = Teks("Progres", p.rectTransform, "", Vector2.zero, Vector2.one, 34, Color.white);
-            var t = Kotak("Timer", game, new Vector2(.81f,.9f), new Vector2(.975f,.98f), Color.white);
-            timer = Teks("Waktu", t.rectTransform, "", Vector2.zero, Vector2.one, 45, warnaTeks);
-
-            pilihanKiri = BuatBubble("JawabanKiri", game, new Vector2(.03f,.33f), new Vector2(.34f,.59f), out teksKiri);
-            pilihanKanan = BuatBubble("JawabanKanan", game, new Vector2(.66f,.33f), new Vector2(.97f,.59f), out teksKanan);
-
-            var petunjuk = Kotak("Petunjuk", game, new Vector2(.15f,.025f), new Vector2(.85f,.11f),
-                new Color(0.09f,0.28f,0.45f,0.86f));
-            info = Teks("Info", petunjuk.rectTransform, "", new Vector2(.02f,.05f), new Vector2(.98f,.95f), 35, Color.white);
-            teksTengah = Teks("Countdown", root, "3", new Vector2(.38f,.36f), new Vector2(.62f,.66f), 160, Color.white);
-            var outline = teksTengah.gameObject.AddComponent<Outline>();
-            outline.effectColor = warnaTerpilih;
-            outline.effectDistance = new Vector2(3,-3);
-        }
-
-        private Image BuatBubble(string nama, RectTransform parent, Vector2 min, Vector2 max,
-            out TextMeshProUGUI label)
-        {
-            Image img = Kotak(nama, parent, min, max, Color.white);
-            img.sprite = bubbleJawaban;
-            // Sprite bubble berasal dari FBX. Bentuk memanjang seperti desain jawaban.
-            img.preserveAspect = false;
-            label = Teks("TeksJawaban", img.rectTransform, "", new Vector2(.12f,.17f),
-                new Vector2(.88f,.83f), 56, warnaTeks);
-            return img;
-        }
-
-        private static Image Kotak(string nama, Transform parent, Vector2 min, Vector2 max, Color warna)
-        {
-            var o = new GameObject(nama, typeof(RectTransform), typeof(Image));
-            o.transform.SetParent(parent, false);
-            Image img = o.GetComponent<Image>();
-            Tempat(img.rectTransform, min, max);
-            img.color = warna;
-            img.raycastTarget = false;
-            return img;
-        }
-
-        private TextMeshProUGUI Teks(string nama, Transform parent, string isi,
-            Vector2 min, Vector2 max, float ukuran, Color warna)
-        {
-            var o = new GameObject(nama, typeof(RectTransform), typeof(TextMeshProUGUI));
-            o.transform.SetParent(parent, false);
-            var label = o.GetComponent<TextMeshProUGUI>();
-            Tempat(label.rectTransform, min, max);
-            if (font != null) label.font = font;
-            label.text = isi;
-            label.color = warna;
-            label.alignment = TextAlignmentOptions.Center;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 16;
-            label.fontSizeMax = ukuran;
-            label.fontSize = ukuran;
-            label.raycastTarget = false;
-            return label;
-        }
-
-        private static void Tempat(RectTransform rt, Vector2 min, Vector2 max)
-        {
-            rt.anchorMin = min;
-            rt.anchorMax = max;
-            rt.offsetMin = rt.offsetMax = Vector2.zero;
-        }
-
-        private static Texture2D BuatTeksturHati()
-        {
-            var tex = new Texture2D(64,64,TextureFormat.RGBA32,false);
-            for (int y = 0; y < 64; y++)
-            for (int x = 0; x < 64; x++)
-            {
-                float px = (x - 31.5f) / 28f, py = (y - 32f) / 28f;
-                float a = px * px + py * py - 1f;
-                float v = a*a*a - px*px*py*py*py;
-                tex.SetPixel(x,y, v <= 0f ? Color.white : Color.clear);
-            }
-            tex.Apply();
-            return tex;
-        }
-
-        private void OnDestroy()
-        {
-            if (canvasObject != null) Destroy(canvasObject);
-            if (heartSprite != null) Destroy(heartSprite);
-            if (heartTexture != null) Destroy(heartTexture);
+            ui.TampilkanHasil(benar, daftar.Length);
         }
     }
 }
