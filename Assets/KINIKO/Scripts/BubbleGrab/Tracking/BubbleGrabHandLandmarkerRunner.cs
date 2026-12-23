@@ -67,6 +67,8 @@ namespace Mediapipe.Unity.Sample.HandLandmarkDetection
 
                 _detectedHands = count;
                 _lastReport = now;
+
+                global::Kiniko.Gameplay.BubbleGrabDemo.TerimaTangan(result);
             }
         }
 

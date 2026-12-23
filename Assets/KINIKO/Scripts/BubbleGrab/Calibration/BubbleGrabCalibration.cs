@@ -31,6 +31,9 @@ public class BubbleGrabCalibration : MonoBehaviour
     [SerializeField]
     private GameObject gameplayPanel;
 
+    [SerializeField]
+    private GameObject modelBubble;
+
     private double enabledAt;
     private TMP_Text startButtonText;
 
@@ -47,11 +50,23 @@ public class BubbleGrabCalibration : MonoBehaviour
         {
             startButtonText =
                 startButton.GetComponentInChildren<TMP_Text>(true);
+
+            // Menghubungkan tombol Mulai Bermain secara otomatis.
+            startButton.onClick.RemoveListener(StartGame);
+            startButton.onClick.AddListener(StartGame);
         }
 
         UpdateButton();
 
         SetStatus("Angkat salah satu tangan.");
+    }
+
+    private void OnDisable()
+    {
+        if (startButton != null)
+        {
+            startButton.onClick.RemoveListener(StartGame);
+        }
     }
 
     private void Update()
@@ -142,7 +157,7 @@ public class BubbleGrabCalibration : MonoBehaviour
 
     public void StartGame()
     {
-        if (!IsCalibrated || handTracker == null)
+        if (!isActiveAndEnabled || !IsCalibrated || handTracker == null)
             return;
 
         if (!handTracker.TryGetTracking(
@@ -154,16 +169,57 @@ public class BubbleGrabCalibration : MonoBehaviour
             return;
         }
 
-        Debug.Log("[KINIKO] Bubble Grab calibration successful!");
+        Canvas canvas = GetComponentInParent<Canvas>();
 
-        if (gameplayPanel != null)
+        if (canvas == null)
         {
-            gameplayPanel.SetActive(true);
-            gameObject.SetActive(false);
+            Debug.LogError("[KINIKO] BubbleGrabCanvas tidak ditemukan.");
+            return;
         }
-        else
+
+        // Membuat GameplayPanel secara otomatis.
+        if (gameplayPanel == null)
         {
-            Debug.Log("[KINIKO] GameplayPanel belum disiapkan.");
+            gameplayPanel = new GameObject(
+                "GameplayPanel",
+                typeof(RectTransform)
+            );
+
+            gameplayPanel.SetActive(false);
+            gameplayPanel.transform.SetParent(canvas.transform, false);
+
+            RectTransform rect =
+                gameplayPanel.GetComponent<RectTransform>();
+
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            rect.localScale = Vector3.one;
         }
+
+        gameplayPanel.SetActive(false);
+
+        // Ambil atau tambahkan komponen gameplay.
+        var demo =
+            gameplayPanel.GetComponent<Kiniko.Gameplay.BubbleGrabDemo>();
+
+        if (demo == null)
+        {
+            demo = gameplayPanel.AddComponent<Kiniko.Gameplay.BubbleGrabDemo>();
+        }
+
+        demo.ModelBubble = modelBubble;
+
+        Image background = gameplayPanel.GetComponent<Image>();
+
+        if (background != null)
+            background.enabled = false;
+
+        gameplayPanel.transform.SetAsLastSibling();
+        gameplayPanel.SetActive(true);
+        gameObject.SetActive(false);
+
+        Debug.Log("[KINIKO] Bubble Grab gameplay started!");
     }
 }
