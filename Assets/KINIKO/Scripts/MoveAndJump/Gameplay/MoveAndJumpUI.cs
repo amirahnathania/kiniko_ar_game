@@ -493,20 +493,50 @@ namespace Kiniko.Gameplay
             rt.offsetMin = rt.offsetMax = Vector2.zero;
         }
 
-        private static Texture2D BuatTeksturHati()
-        {
-            var tex = new Texture2D(64,64,TextureFormat.RGBA32,false);
-            for (int y=0;y<64;y++) for(int x=0;x<64;x++)
-            {
-                float px=(x-31.5f)/28f,py=(y-32f)/28f;
-                float a=px*px+py*py-1;
-                float v=a*a*a-px*px*py*py*py;
-                tex.SetPixel(x,y,v<=0?Color.white:Color.clear);
-            }
-            tex.Apply();
-            return tex;
-        }
+   private static Texture2D BuatTeksturHati()
+{
+    var tex = new Texture2D(
+        64, 64, TextureFormat.RGBA32, false
+    );
 
+    tex.filterMode = FilterMode.Bilinear;
+    tex.wrapMode = TextureWrapMode.Clamp;
+
+    for (int y = 0; y < 64; y++)
+    {
+        for (int x = 0; x < 64; x++)
+        {
+            float alpha = 0f;
+
+            for (int sy = 0; sy < 4; sy++)
+            {
+                for (int sx = 0; sx < 4; sx++)
+                {
+                    float px =
+                        (x + (sx + 0.5f) / 4f - 32f) / 24f;
+
+                    float py =
+                        (y + (sy + 0.5f) / 4f - 29f) / 24f;
+
+                    float a = px * px + py * py - 1f;
+
+                    float v = a * a * a
+                        - px * px * py * py * py;
+
+                    if (v <= 0f)
+                        alpha += 1f / 16f;
+                }
+            }
+
+            tex.SetPixel(
+                x, y, new Color(1f, 1f, 1f, alpha)
+            );
+        }
+    }
+
+    tex.Apply();
+    return tex;
+}
         private static Texture2D BuatTeksturBulat()
         {
             var tex = new Texture2D(64,64,TextureFormat.RGBA32,false);
