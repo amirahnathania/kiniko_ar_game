@@ -31,6 +31,10 @@ namespace Kiniko.Gameplay
 
         public void TerimaPose(PoseLandmarkerResult result)
         {
+            MoveAndJumpDemo.TerimaPoseDemo(
+                result, cameraAspect, hidungKePuncak, balikX
+            );
+
             if (result.poseLandmarks == null || result.poseLandmarks.Count == 0 ||
                 result.poseWorldLandmarks == null || result.poseWorldLandmarks.Count == 0)
             {
