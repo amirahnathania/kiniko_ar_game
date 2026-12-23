@@ -676,7 +676,19 @@ MonoBehaviour:
   mainMenuScene: MainMenu
   onMulaiBermain:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 1361401133}
+        m_TargetAssemblyTypeName: Kiniko.Gameplay.MoveAndJumpDemo, Assembly-CSharp
+        m_MethodName: MulaiDemo
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!114 &1232171368
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -778,6 +790,64 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KotakPutar
   kecepatan: 50
+--- !u!1 &1361401132
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1361401134}
+  - component: {fileID: 1361401133}
+  m_Layer: 0
+  m_Name: DemoMoveAndJump
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1361401133
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1361401132}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 99cef30715b16f549bb1f8b0e7fe2e00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kiniko.Gameplay.MoveAndJumpDemo
+  kotakCek: {fileID: 1522398731}
+  bubbleJawaban: {fileID: 21300000, guid: 990110e6e89554c4897c9cff73ffd45b, type: 3}
+  gambarHidung: {fileID: 0}
+  font: {fileID: 0}
+  ujiKeyboard: 1
+  acakSoal: 1
+  waktuPerSoal: 60
+  nyawaAwal: 5
+  batasGeser: 0.11
+  zonaTengah: 0.065
+  minimalKakiTerangkat: 0.025
+  toleransiKotak: 0.02
+  warnaTerpilih: {r: 0.09019608, g: 0.4745098, b: 0.7411765, a: 1}
+  warnaTeks: {r: 0.17254902, g: 0.17254902, b: 0.20784314, a: 1}
+--- !u!4 &1361401134
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1361401132}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 1329, y: 480, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1522398730
 GameObject:
   m_ObjectHideFlags: 0
@@ -1373,3 +1443,4 @@ SceneRoots:
   - {fileID: 1064799461}
   - {fileID: 200478550}
   - {fileID: 1232171371}
+  - {fileID: 1361401134}
