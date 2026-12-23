@@ -13,7 +13,7 @@ using UnityEngine.UI;
 public static class MainMenuBuilder
 {
     const string SpriteDir = "Assets/KINIKO/Sprites/";
-    const string SceneDir = "Assets/Scenes/";
+    const string SceneDir = "Assets/ScenesKiniko/";
 
     [MenuItem("KINIKO/Buat Scene Main Menu")]
     public static void Build()
