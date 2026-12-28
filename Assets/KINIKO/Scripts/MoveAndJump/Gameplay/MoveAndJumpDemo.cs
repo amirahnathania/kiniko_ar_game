@@ -24,6 +24,16 @@ namespace Kiniko.Gameplay
         [SerializeField] private float minimalKakiTerangkat = 0.025f;
         [SerializeField] private float toleransiKotak = 0.02f;
 
+        [Header("Suara Lompat")]
+        [SerializeField] private AudioClip suaraLompat;
+        [SerializeField] private float ambangLompat = 0.025f; // makin kecil, makin cepat bunyi
+        [SerializeField, Range(0f, 1f)] private float volumeLompat = 0.45f;
+        [SerializeField] private float kecepatanSuaraLompat = 1.3f;
+
+        private AudioSource pemutarLompat;
+        private float lantaiKaki, lantaiKepala, mulaiMelayang, lompatTerakhir;
+        private bool punyaLantai, sedangMelayang;
+
         private enum State { BelumMulai, Countdown, Bermain, Feedback, Jeda, Selesai }
         private State state = State.BelumMulai;
         private State sebelumJeda;
@@ -176,6 +186,9 @@ namespace Kiniko.Gameplay
                 }
             }
 
+            var animasi = GetComponent<AnimasiKotak>();
+            if (animasi != null) animasi.Berhenti();
+
             nomor = benar = 0;
             nyawa = Mathf.Clamp(nyawaAwal,1,15);
             posisiTengah = kotakCek.anchorMin.x;
@@ -195,8 +208,67 @@ namespace Kiniko.Gameplay
             state = State.Countdown;
         }
 
+        // Bunyi setiap kali pemain melompat, di dalam maupun di luar giliran soal.
+        private void CekSuaraLompat()
+        {
+            if (suaraLompat == null || state == State.Jeda) return;
+            if (!AmbilPose(out PoseFrame pose)) { punyaLantai = false; return; }
+
+            float tinggi = pose.feetY - pose.crownY;
+            if (!punyaLantai)
+            {
+                lantaiKaki = pose.feetY;
+                lantaiKepala = pose.crownY;
+                punyaLantai = true;
+                sedangMelayang = false;
+                return;
+            }
+
+            // y layar makin kecil = makin ke atas. Kaki DAN kepala harus naik.
+            float naikKaki = lantaiKaki - pose.feetY;
+            float naikKepala = lantaiKepala - pose.crownY;
+            float ambang = ambangLompat * tinggi;
+
+            if (!sedangMelayang && naikKaki > ambang && naikKepala > ambang)
+            {
+                sedangMelayang = true;
+                mulaiMelayang = Time.unscaledTime;
+                if (Time.unscaledTime - lompatTerakhir > 0.4f) BunyikanLompat();
+            }
+            else if (sedangMelayang)
+            {
+                if (naikKaki < ambang * 0.5f) sedangMelayang = false;
+                else if (Time.unscaledTime - mulaiMelayang > 1.2f) punyaLantai = false; // bukan lompat
+            }
+            else
+            {
+                // posisi berdiri mengikuti pelan-pelan
+                float ikut = Time.unscaledDeltaTime * 2f;
+                lantaiKaki = Mathf.Lerp(lantaiKaki, pose.feetY, ikut);
+                lantaiKepala = Mathf.Lerp(lantaiKepala, pose.crownY, ikut);
+            }
+        }
+
+        private void BunyikanLompat()
+        {
+            if (pemutarLompat == null)
+            {
+                pemutarLompat = gameObject.AddComponent<AudioSource>();
+                pemutarLompat.playOnAwake = false;
+                pemutarLompat.spatialBlend = 0f;
+            }
+            lompatTerakhir = Time.unscaledTime;
+            pemutarLompat.clip = suaraLompat;
+            pemutarLompat.volume = volumeLompat;
+            pemutarLompat.pitch = kecepatanSuaraLompat;
+            pemutarLompat.time = Mathf.Min(0.14f, suaraLompat.length * 0.5f); // lewati hening di awal
+            pemutarLompat.Play();
+        }
+
         private void Update()
         {
+            CekSuaraLompat();
+
             if (state == State.Countdown)
             {
                 sisaTahap -= Time.unscaledDeltaTime;
@@ -403,12 +475,30 @@ namespace Kiniko.Gameplay
         {
             if (state != State.Bermain) return;
             state = State.Feedback;
-            sisaTahap = 1.1f;
+            sisaTahap = 1.6f; // beri waktu animasi 1,5 detik
             bool betul = !waktuHabis && pilihan == jawabanBenar;
             if (betul) benar++;
             else nyawa--;
             ui.SetNyawa(nyawa);
             ui.SetFeedback(betul,waktuHabis);
+            if (!waktuHabis) MainkanAnimasi(betul);
+        }
+
+        private void MainkanAnimasi(bool betul)
+        {
+            var animasi = GetComponent<AnimasiKotak>();
+            if (animasi == null) return;
+
+            float batasY = kotakCek.anchorMin.y;
+            animasi.Mainkan(kotakCek, betul, () =>
+            {
+                // seberapa jauh kepala melewati bagian bawah kotak
+                var kalibrasi = HeightCalibration.Instance;
+                if (kalibrasi != null && AmbilPose(out PoseFrame pose) &&
+                    kalibrasi.CobaKoordinatWebcam(pose.headX, pose.crownY, out Vector2 kepala))
+                    return kepala.y - batasY;
+                return 0f;
+            });
         }
 
         private void Jeda()
