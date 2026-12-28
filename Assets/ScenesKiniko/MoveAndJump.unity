@@ -230,6 +230,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Kiniko.Gameplay.HeightCalibration
   kotakCek: {fileID: 1522398731}
+  areaWebcam: {fileID: 1229135957}
   cameraAspect: 1.7777778
   jarakMeter: 0.25
   hidungKePuncak: 0.13
@@ -865,12 +866,17 @@ MonoBehaviour:
   marginVertikal: 0.055
   modelBubble: {fileID: 919132149155446097, guid: 158958c95338a9d458fa79e9487fb7fe, type: 3}
   materialBubble: {fileID: 2100000, guid: 06b516629162372498f09f84a705ff63, type: 2}
-  font: {fileID: 0}
+  font: {fileID: 11400000, guid: 5ce539cdd9e5944e0b72889b407cac99, type: 2}
   warnaNetral: {r: 0.5294118, g: 0.80784315, b: 0.92156863, a: 0.54901963}
   warnaTerpilih: {r: 0.09019608, g: 0.4745098, b: 0.7411765, a: 0.8}
   warnaTeks: {r: 0.13725491, g: 0.16470589, b: 0.21176471, a: 1}
   warnaBenar: {r: 0.13725491, g: 0.6627451, b: 0.42352942, a: 1}
   warnaSalah: {r: 0.7882353, g: 0.25490198, b: 0.2901961, a: 1}
+--- !u!1 &1428121147 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8571076844135231237, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
+  m_PrefabInstance: {fileID: 8571076842648159877}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1522398730
 GameObject:
   m_ObjectHideFlags: 0
@@ -1423,6 +1429,22 @@ PrefabInstance:
       propertyPath: _contents
       value: 
       objectReference: {fileID: 7355513348742275121, guid: 8026945368f4a1ed29b086d7499b3172, type: 3}
+    - target: {fileID: 8571076844135231236, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
+      propertyPath: m_Pivot.y
+      value: 0.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 8571076844135231236, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0.78
+      objectReference: {fileID: 0}
+    - target: {fileID: 8571076844135231236, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 419
+      objectReference: {fileID: 0}
+    - target: {fileID: 8571076844135231236, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 209.4999
+      objectReference: {fileID: 0}
     - target: {fileID: 8571076844286272849, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
       propertyPath: m_AnchorMax.y
       value: 1
@@ -1448,13 +1470,29 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 8571076844135231236, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1229135957}
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8571076844135231237, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8571076842648159881}
   m_SourcePrefab: {fileID: 100100000, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
 --- !u!224 &8571076842648159878 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 8571076844135231236, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
   m_PrefabInstance: {fileID: 8571076842648159877}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &8571076842648159881
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1428121147}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96da1ef6176076d48be0376b4f217307, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kiniko.Gameplay.MoveAndJumpCameraArea
+  areaWebcam: {fileID: 1229135957}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

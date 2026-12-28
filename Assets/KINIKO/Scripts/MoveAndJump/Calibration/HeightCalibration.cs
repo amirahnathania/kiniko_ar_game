@@ -7,6 +7,7 @@ namespace Kiniko.Gameplay
     public class HeightCalibration : MonoBehaviour
     {
         [SerializeField] private RectTransform kotakCek;
+        [SerializeField] private RectTransform areaWebcam; // Annotatable Screen
         [SerializeField] private float cameraAspect = 16f / 9f;
         [SerializeField] private float jarakMeter = 0.25f;       // 25 cm di atas kepala
         [SerializeField] private float hidungKePuncak = 0.13f;   // hidung ke ubun-ubun
@@ -26,6 +27,7 @@ namespace Kiniko.Gameplay
         private float hasil;              // tinggi hasil kalibrasi
         private float terakhirTerlihat;
         private float mulaiBeda = -1f;
+        private readonly Vector3[] sudutLayar = new Vector3[4];
 
         private void Awake() { Instance = this; kotakCek.gameObject.SetActive(false); }
 
@@ -106,6 +108,16 @@ namespace Kiniko.Gameplay
                 return;
             }
 
+            // Pastikan posisi target bisa masuk ke area webcam sebelum
+            // mengumpulkan sampel stabil. Jangan memaksa posisi kotak turun.
+            float xSampel = balikX ? 1f - s.x : s.x;
+            if (!CobaPosisikanKotak(xSampel, s.y))
+            {
+                target.Clear();
+                targetX.Clear();
+                return;
+            }
+
             target.Add(s.y);
             targetX.Add(s.x);
             status = "Kalibrasi " + target.Count + "/" + jumlahSampel;
@@ -124,29 +136,168 @@ namespace Kiniko.Gameplay
             float x = targetX[targetX.Count / 2];
             if (balikX) x = 1f - x;
 
-            // gambar kamera lebih sempit dari layar, jadi x disesuaikan
-            var induk = (RectTransform)kotakCek.parent;
-            float layarX = 0.5f + (x - 0.5f) * induk.rect.height * cameraAspect / induk.rect.width;
-            float layarY = Mathf.Clamp(1f - hasil, 0f, 0.85f);
+            // Gunakan median hasil kalibrasi pada area webcam yang sebenarnya.
+            if (!CobaPosisikanKotak(x, hasil))
+            {
+                target.Clear();
+                targetX.Clear();
+                return;
+            }
 
-            kotakCek.anchorMin = kotakCek.anchorMax = new Vector2(layarX, layarY);
-            kotakCek.pivot = new Vector2(0.5f, 0f);
-            kotakCek.anchoredPosition = Vector2.zero;
             kotakCek.gameObject.SetActive(true);
+            // Periksa lagi setelah model benar-benar aktif, sehingga ukuran
+            // visual renderer juga ikut diperhitungkan.
+            if (!KotakMuatDiWebcam(true))
+            {
+                Ulangi();
+                status = "Ruang untuk Kotak Cek belum cukup. Sesuaikan posisi.";
+                return;
+            }
+
             Selesai = true;
             status = "Selesai";
         }
 
+        // Konversi koordinat MediaPipe (y=0 di atas kamera) ke anchor parent
+        // KotakCek. Gameplay dapat menggunakan fungsi yang sama.
+        // Dipanggil hanya dari main thread, bukan callback MediaPipe.
+        public bool CobaKoordinatWebcam(float x, float y, out Vector2 anchor)
+        {
+            anchor = Vector2.zero;
+            if (areaWebcam == null || kotakCek == null) return false;
+
+            var induk = kotakCek.parent as RectTransform;
+            Rect frame = areaWebcam.rect;
+            if (induk == null || frame.width <= 0f || frame.height <= 0f ||
+                induk.rect.width <= 0f || induk.rect.height <= 0f)
+                return false;
+
+            Vector3 lokalWebcam = new Vector3(
+                Mathf.LerpUnclamped(frame.xMin, frame.xMax, x),
+                Mathf.LerpUnclamped(frame.yMax, frame.yMin, y),
+                0f);
+            Vector2 titikLayar = RectTransformUtility.WorldToScreenPoint(
+                KameraCanvas(areaWebcam), areaWebcam.TransformPoint(lokalWebcam));
+
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                induk, titikLayar, KameraCanvas(induk), out Vector2 lokalInduk))
+                return false;
+
+            anchor = new Vector2(
+                (lokalInduk.x - induk.rect.xMin) / induk.rect.width,
+                (lokalInduk.y - induk.rect.yMin) / induk.rect.height);
+            return true;
+        }
+
+        private bool CobaPosisikanKotak(float x, float y)
+        {
+            if (!CobaKoordinatWebcam(x, y, out Vector2 anchor))
+            {
+                status = "Menunggu area webcam";
+                return false;
+            }
+
+            if (x < 0f || x > 1f)
+            {
+                status = "Berdirilah di dalam area kamera";
+                return false;
+            }
+            if (y < 0f || y > 1f)
+            {
+                status = "Ruang di atas kepala belum cukup. Sesuaikan posisi.";
+                return false;
+            }
+
+            kotakCek.anchorMin = kotakCek.anchorMax = anchor;
+            kotakCek.pivot = new Vector2(0.5f, 0f);
+            kotakCek.anchoredPosition = Vector2.zero;
+            kotakCek.ForceUpdateRectTransforms();
+
+            if (!KotakMuatDiWebcam(false))
+            {
+                status = "Ruang untuk Kotak Cek belum cukup. Sesuaikan posisi.";
+                return false;
+            }
+            return true;
+        }
+
+        private static Camera KameraCanvas(RectTransform rect)
+        {
+            var canvas = rect.GetComponentInParent<Canvas>();
+            if (canvas == null) return null;
+            canvas = canvas.rootCanvas;
+            return canvas.renderMode == RenderMode.ScreenSpaceOverlay
+                ? null : (canvas.worldCamera != null ? canvas.worldCamera : Camera.main);
+        }
+
+        private Rect RectLayar(RectTransform rect)
+        {
+            rect.GetWorldCorners(sudutLayar);
+            Camera kamera = KameraCanvas(rect);
+            Vector2 min = new Vector2(float.MaxValue, float.MaxValue);
+            Vector2 max = new Vector2(float.MinValue, float.MinValue);
+            foreach (Vector3 sudut in sudutLayar)
+            {
+                Vector2 titik = RectTransformUtility.WorldToScreenPoint(kamera, sudut);
+                min = Vector2.Min(min, titik);
+                max = Vector2.Max(max, titik);
+            }
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        }
+
+        private bool KotakMuatDiWebcam(bool periksaModel)
+        {
+            Rect frame = RectLayar(areaWebcam);
+            Rect batas = RectLayar(kotakCek);
+            if (frame.width <= 1f || frame.height <= 1f) return false;
+
+            if (periksaModel)
+            {
+                Camera kamera = KameraCanvas(kotakCek);
+                // Jika model memiliki renderer 3D, sertakan batas visualnya.
+                foreach (var renderer in kotakCek.GetComponentsInChildren<Renderer>())
+                {
+                    Bounds b = renderer.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 sudut = new Vector3(
+                            (i & 1) == 0 ? b.min.x : b.max.x,
+                            (i & 2) == 0 ? b.min.y : b.max.y,
+                            (i & 4) == 0 ? b.min.z : b.max.z);
+                        Vector2 titik = RectTransformUtility.WorldToScreenPoint(kamera, sudut);
+                        batas = Rect.MinMaxRect(
+                            Mathf.Min(batas.xMin, titik.x), Mathf.Min(batas.yMin, titik.y),
+                            Mathf.Max(batas.xMax, titik.x), Mathf.Max(batas.yMax, titik.y));
+                    }
+                }
+            }
+
+            // Sediakan jarak aman visual agar kotak berputar tidak bersinggungan
+            // dengan sisi atas webcam (batas area informasi).
+            float jarakAman = Mathf.Max(frame.height * .015f,
+                Mathf.Max(batas.width, batas.height) * .12f);
+            return batas.xMin >= frame.xMin + jarakAman &&
+                   batas.xMax <= frame.xMax - jarakAman &&
+                   batas.yMin >= frame.yMin + jarakAman &&
+                   batas.yMax <= frame.yMax - jarakAman;
+        }
+
         private void OnGUI()
         {
-            // ukuran gambar kamera di layar (di tengah)
+            // Panel status mengikuti posisi webcam bagian bawah.
             float lebarGambar = Mathf.Min(Screen.width, Screen.height * cameraAspect);
-            float kananGambar = (Screen.width + lebarGambar) / 2f;
+            Rect frame = Rect.MinMaxRect((Screen.width - lebarGambar) / 2f, 0f,
+                (Screen.width + lebarGambar) / 2f, Screen.height);
+            if (areaWebcam != null)
+            {
+                Rect aktual = RectLayar(areaWebcam);
+                if (aktual.width > 1f && aktual.height > 1f) frame = aktual;
+            }
 
-            float lebar = lebarGambar * 0.25f;
-            float tinggi = Screen.height * 0.16f;
-            var area = new Rect(kananGambar - lebar - lebarGambar * 0.02f,
-                                (Screen.height - tinggi) / 2f, lebar, tinggi);
+            float lebar = frame.width * 0.25f;
+            float tinggi = frame.height * 0.20f;
+            var area = new Rect(frame.xMax - lebar - frame.width * 0.02f,
+                Screen.height - frame.center.y - tinggi / 2f, lebar, tinggi);
 
             // latar biru
             GUI.color = new Color(0.10f, 0.53f, 0.88f);

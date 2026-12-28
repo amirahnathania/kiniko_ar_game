@@ -32,6 +32,12 @@ namespace Kiniko.Gameplay
         private GameObject canvasObject;
         private RectTransform viewport, game, kartuSoal, menuRoot, menuPause, menuKonfirmasi;
         private RectTransform kotakCek;
+        private RectTransform areaInformasi;
+        // Cadangan posisi batas header ketika RectTransform Body belum siap.
+        private const float BatasBawahHeaderCadangan = .78f;
+        // Warna khusus header, independen dari warna bubble jawaban.
+        private static readonly Color warnaBiruInformasi = new Color32(21, 107, 182, 255);
+        private static readonly Color warnaTeksInformasi = new Color32(35, 38, 56, 255);
         private TextMeshProUGUI pertanyaan, progres, jawabanKiri, jawabanKanan, timer, info, countdown;
         private Image gambarSoal;
         private Image[] hati;
@@ -103,6 +109,12 @@ namespace Kiniko.Gameplay
             roundedSprite = Sprite.Create(roundedTexture, new Rect(0, 0, 64, 64),
                 new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(20, 20, 20, 20));
 
+            // Header berdiri sendiri, di luar viewport webcam dan RectMask2D.
+            // Latar solid, memenuhi tepi layar tanpa celah/sudut transparan.
+            areaInformasi = Kotak("AreaInformasi", canvasObject.transform,
+                new Vector2(0f, BatasBawahHeaderCadangan), Vector2.one,
+                new Color32(194,222,240,255), false).rectTransform;
+
             BuatHUD(Mathf.Clamp(jumlahNyawa, 1, 15));
             BuatKartuSoal();
             BuatJawaban("JawabanKiri", new Vector2(.025f, .31f), new Vector2(.30f, .58f),
@@ -120,7 +132,7 @@ namespace Kiniko.Gameplay
             countdown.gameObject.SetActive(false);
 
             BuatPause();
-            game.gameObject.SetActive(false);
+            TampilkanGameplay(false);
             sudahDibuat = true;
             Canvas.ForceUpdateCanvases();
             SesuaikanArea();
@@ -129,37 +141,43 @@ namespace Kiniko.Gameplay
 
         private void BuatHUD(int jumlahNyawa)
         {
-            // Posisi seluruh HUD relatif terhadap area kamera, bukan seluruh TV.
-            var p = Tombol("Pause", game, new Vector2(.012f,.865f), new Vector2(.106f,.966f),
-                warnaTerpilih, "", 40, () => pauseAction?.Invoke());
+            // Seluruh HUD berada di dalam area informasi.
+            var p = Tombol("Pause", areaInformasi, new Vector2(.055f,.24f), new Vector2(.125f,.76f),
+                warnaBiruInformasi, "", 40, () => pauseAction?.Invoke());
             // Dua batang untuk ikon pause; tidak bergantung pada glyph font.
             var pRect = p.GetComponent<RectTransform>();
             Kotak("GarisKiri", pRect, new Vector2(.32f,.23f), new Vector2(.44f,.77f), Color.white);
             Kotak("GarisKanan", pRect, new Vector2(.56f,.23f), new Vector2(.68f,.77f), Color.white);
 
             hati = new Image[jumlahNyawa];
-            float start = .755f, space = .23f / jumlahNyawa;
+            float start = .83f, space = .155f / jumlahNyawa;
             for (int i = 0; i < hati.Length; i++)
             {
                 float x = start + i * space;
-                hati[i] = Kotak("Nyawa" + (i + 1), game, new Vector2(x,.875f),
-                    new Vector2(x + space * .85f,.955f), Color.white, false);
+                hati[i] = Kotak("Nyawa" + (i + 1), areaInformasi, new Vector2(x,.50f),
+                    new Vector2(x + space * .85f,.91f), Color.white, false);
                 hati[i].sprite = heartSprite;
                 hati[i].preserveAspect = true;
             }
 
-            var t = Kotak("Timer", game, new Vector2(.795f,.768f), new Vector2(.985f,.855f), Color.white);
-            timer = Teks("Waktu", t.rectTransform, "01:00", Vector2.zero, Vector2.one, 48, warnaTeks);
+            var t = Kotak("Timer", areaInformasi, new Vector2(.83f,.10f), new Vector2(.985f,.44f), Color.white);
+            timer = Teks("Waktu", t.rectTransform, "01:00", Vector2.zero, Vector2.one, 48, warnaTeksInformasi);
         }
 
         private void BuatKartuSoal()
         {
-            kartuSoal = Kotak("KartuSoal", game, new Vector2(.28f,.815f), new Vector2(.72f,.965f), Color.white).rectTransform;
+            // Kartu soal selalu di tengah (anchor X simetris) dengan tinggi tetap.
+            var panel = Kotak("KartuSoal", areaInformasi, new Vector2(.185f,.08f),
+                new Vector2(.815f,.82f), Color.white);
+            panel.pixelsPerUnitMultiplier = .70f;
+            kartuSoal = panel.rectTransform;
 
-            var badge = Kotak("BadgeSoal", kartuSoal, new Vector2(.31f,.73f), new Vector2(.69f,.97f), warnaTerpilih);
-            progres = Teks("NomorSoal", badge.rectTransform, "", Vector2.zero, Vector2.one, 29, Color.white);
-            pertanyaan = Teks("Pertanyaan", kartuSoal, "", new Vector2(.035f,.07f), new Vector2(.965f,.72f), 43, warnaTeks);
-            gambarSoal = Kotak("GambarSoal", kartuSoal, new Vector2(.38f,.42f), new Vector2(.62f,.72f), Color.white, false);
+            // Kapsul nomor soal menonjol di atas kartu putih seperti referensi.
+            var badge = Kotak("BadgeSoal", kartuSoal, new Vector2(.34f,.875f), new Vector2(.66f,1.23f), warnaBiruInformasi);
+            badge.pixelsPerUnitMultiplier = .50f;
+            progres = Teks("NomorSoal", badge.rectTransform, "", new Vector2(.04f,.05f), new Vector2(.96f,.95f), 34, Color.white);
+            pertanyaan = Teks("Pertanyaan", kartuSoal, "", new Vector2(.035f,.045f), new Vector2(.965f,.84f), 50, warnaTeksInformasi);
+            gambarSoal = Kotak("GambarSoal", kartuSoal, new Vector2(.38f,.44f), new Vector2(.62f,.84f), Color.white, false);
             gambarSoal.preserveAspect = true;
             gambarSoal.gameObject.SetActive(false);
         }
@@ -175,7 +193,8 @@ namespace Kiniko.Gameplay
             raw.uvRect = uv;
             raw.raycastTarget = false;
             // Teks di atas render mesh asli, bukan di atas PNG bubble.
-            label = Teks("LabelJawaban", holder, "", new Vector2(.10f,.15f), new Vector2(.90f,.85f), 47, warnaTeks);
+            label = Teks("LabelJawaban", holder, "", new Vector2(.10f,.15f), new Vector2(.90f,.85f), 47, Color.black);
+            label.fontStyle |= FontStyles.Bold;
         }
 
         private void BuatPause()
@@ -208,7 +227,11 @@ namespace Kiniko.Gameplay
             menuRoot.gameObject.SetActive(false);
         }
 
-        public void TampilkanGameplay(bool tampil) => game.gameObject.SetActive(tampil);
+        public void TampilkanGameplay(bool tampil)
+        {
+            game.gameObject.SetActive(tampil);
+            areaInformasi.gameObject.SetActive(tampil);
+        }
 
         public void TampilkanSoal(string teksSoal, Sprite gambar, int nomor, int total, string kiri, string kanan)
         {
@@ -221,7 +244,7 @@ namespace Kiniko.Gameplay
             gambarSoal.sprite = gambar;
             gambarSoal.gameObject.SetActive(adaGambar);
             Tempat(pertanyaan.rectTransform, new Vector2(.035f,.045f),
-                new Vector2(.965f, adaGambar ? .42f : .72f));
+                new Vector2(.965f, adaGambar ? .42f : .84f));
             SetPilihan(-1);
             SesuaikanArea();
         }
@@ -252,8 +275,8 @@ namespace Kiniko.Gameplay
             pilihan = sisi;
             stage.SetColors(sisi == 0 ? warnaTerpilih : warnaNetral,
                 sisi == 1 ? warnaTerpilih : warnaNetral);
-            jawabanKiri.color = sisi == 0 ? Color.white : warnaTeks;
-            jawabanKanan.color = sisi == 1 ? Color.white : warnaTeks;
+            jawabanKiri.color = sisi == 0 ? Color.white : Color.black;
+            jawabanKanan.color = sisi == 1 ? Color.white : Color.black;
         }
 
         public void SetFeedback(bool benar, bool waktuHabis)
@@ -296,6 +319,25 @@ namespace Kiniko.Gameplay
         private void SesuaikanArea()
         {
             if (areaWebcam == null || Screen.width < 2 || Screen.height < 2) return;
+
+            // Annotatable Screen berada di bawah Body. Gunakan sisi atas Body
+            // sebagai pemisah, bukan sisi atas gambar webcam yang mungkin letterbox.
+            float batasHeader = BatasBawahHeaderCadangan;
+            var body = areaWebcam.parent as RectTransform;
+            if (body != null)
+            {
+                Rect areaBody = ScreenRect(body);
+                float batasBody = areaBody.yMax / Screen.height;
+                if (areaBody.width > 2f && areaBody.height > 2f &&
+                    batasBody > .1f && batasBody < .98f)
+                    batasHeader = batasBody;
+            }
+
+            Vector2 minHeader = new Vector2(0f, batasHeader);
+            if (areaInformasi.anchorMin != minHeader ||
+                areaInformasi.anchorMax != Vector2.one)
+                Tempat(areaInformasi, minHeader, Vector2.one);
+
             Rect kamera = ScreenRect(areaWebcam);
             if (kamera.width < 2 || kamera.height < 2) return;
 
@@ -330,7 +372,10 @@ namespace Kiniko.Gameplay
             }
 
             Rect screen = new Rect(0,0,Screen.width,Screen.height);
-            Rect safe = Intersection(Intersection(kamera, Screen.safeArea), screen);
+            // Bubble dan petunjuk tetap menggunakan viewport kamera asli,
+            // namun tidak dapat keluar ke bagian informasi di atas.
+            Rect areaBermain = new Rect(0f, 0f, Screen.width, Screen.height * batasHeader);
+            Rect safe = Intersection(Intersection(Intersection(kamera, Screen.safeArea), screen), areaBermain);
             if (safe.width < 2 || safe.height < 2) return;
             float mx = safe.width * marginHorizontal, my = safe.height * marginVertikal;
             Rect baru = Rect.MinMaxRect(safe.xMin + mx, safe.yMin + my, safe.xMax - mx, safe.yMax - my);
@@ -354,36 +399,7 @@ namespace Kiniko.Gameplay
 
         private void AturKartuSoal(Rect kotak)
         {
-            float lebar = 0.44f;
-            float tinggi = adaGambar ? 0.17f : 0.105f;
-            float atas = 0.985f;
-
-            float kiri = 0.5f - lebar / 2f;
-            float kanan = 0.5f + lebar / 2f;
-
-            if (kotak.width > 0f && viewportPixels.height > 1f)
-            {
-                float atasKotak =
-                    (kotak.yMax - viewportPixels.yMin)
-                    / viewportPixels.height;
-
-                float ruang = atas - atasKotak - 0.015f;
-
-                if (ruang < tinggi)
-                {
-                    tinggi = Mathf.Clamp(
-                        ruang,
-                        adaGambar ? 0.12f : 0.085f,
-                        tinggi
-                    );
-                }
-            }
-
-            Tempat(
-                kartuSoal,
-                new Vector2(kiri, atas - tinggi),
-                new Vector2(kanan, atas)
-            );
+            Tempat(kartuSoal, new Vector2(.185f,.08f), new Vector2(.815f,.82f));
         }
 
         private static Rect ScreenRect(RectTransform rect)
