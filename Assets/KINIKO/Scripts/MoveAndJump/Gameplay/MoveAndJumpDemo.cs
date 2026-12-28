@@ -277,28 +277,50 @@ namespace Kiniko.Gameplay
         private void ProsesPose(PoseFrame pose)
         {
             var induk = kotakCek.parent as RectTransform;
-            if (induk == null || induk.rect.width <= 0f) return;
-            // Sama dengan konversi koordinat pada HeightCalibration.
-            float faktor = induk.rect.height * pose.aspect / induk.rect.width;
-            float bodyX = 0.5f + (pose.bodyX - 0.5f) * faktor;
-            float headX = 0.5f + (pose.headX - 0.5f) * faktor;
-            float headY = 1f - pose.crownY;
-            float geser = bodyX - posisiTengah;
+            if (induk == null || induk.rect.width <= 0f || induk.rect.height <= 0f) return;
 
-            if (geser <= -batasGeser)
+            // Gunakan konversi yang sama dengan kalibrasi: posisi webcam
+            // sebenarnya, bukan posisi kamera yang diasumsikan memenuhi layar.
+            var kalibrasi = HeightCalibration.Instance;
+            if (kalibrasi == null ||
+                !kalibrasi.CobaKoordinatWebcam(pose.bodyX, .5f, out Vector2 badan) ||
+                !kalibrasi.CobaKoordinatWebcam(pose.headX, pose.crownY, out Vector2 kepala) ||
+                !kalibrasi.CobaKoordinatWebcam(0f, 0f, out Vector2 kiriAtas) ||
+                !kalibrasi.CobaKoordinatWebcam(1f, 1f, out Vector2 kananBawah))
+            {
+                siapLompat = false;
+                ui.SetInfo("Menunggu area webcam.");
+                return;
+            }
+
+            // Pertahankan ambang gerakan relatif terhadap gambar kamera.
+            // Nilai Inspector tidak berubah meskipun area kamera lebih kecil.
+            float faktorLama = induk.rect.height * pose.aspect / induk.rect.width;
+            float skalaX = Mathf.Abs(kananBawah.x - kiriAtas.x) / Mathf.Max(.001f, faktorLama);
+            float skalaY = Mathf.Abs(kananBawah.y - kiriAtas.y);
+            if (skalaX <= .001f || skalaY <= .001f) return;
+
+            float headX = kepala.x;
+            float headY = kepala.y;
+            float geser = badan.x - posisiTengah;
+            float batasGeserAktual = batasGeser * skalaX;
+            float zonaTengahAktual = zonaTengah * skalaX;
+            float toleransiY = toleransiKotak * skalaY;
+
+            if (geser <= -batasGeserAktual)
             {
                 Pilih(0);
                 siapLompat = false;
                 return;
             }
-            if (geser >= batasGeser)
+            if (geser >= batasGeserAktual)
             {
                 Pilih(1);
                 siapLompat = false;
                 return;
             }
 
-            bool tengah = Mathf.Abs(geser) <= zonaTengah;
+            bool tengah = Mathf.Abs(geser) <= zonaTengahAktual;
             if (!tengah)
             {
                 siapLompat = false;
@@ -318,12 +340,12 @@ namespace Kiniko.Gameplay
             ui.SetInfo("Lompat ringan untuk menyentuh Kotak Cek.");
             float batasY = kotakCek.anchorMin.y;
             // Harus kembali ke bawah kotak dahulu, tidak menghitung kontak terus-menerus.
-            if (headY < batasY - Mathf.Max(0.035f, toleransiKotak) &&
+            if (headY < batasY - Mathf.Max(0.035f * skalaY, toleransiY) &&
                 Mathf.Abs(kakiAwal - pose.feetY) < minimalKakiTerangkat)
                 siapLompat = true;
 
-            float lebarKotak = Mathf.Max(0.045f, kotakCek.rect.width / induk.rect.width / 2f);
-            bool kena = headY >= batasY - toleransiKotak &&
+            float lebarKotak = Mathf.Max(0.045f * skalaX, kotakCek.rect.width / induk.rect.width / 2f);
+            bool kena = headY >= batasY - toleransiY &&
                 Mathf.Abs(headX - posisiTengah) <= lebarKotak;
             bool kakiNaik = kakiAwal - pose.feetY >= minimalKakiTerangkat;
             if (siapLompat && kena && kakiNaik)

@@ -7,7 +7,6 @@ using UnityEngine.UI;
 
 namespace Kiniko.UI
 {
-    // Pasang pada Canvas khusus UI kalibrasi di scene MoveAndJump.
     [RequireComponent(typeof(Canvas))]
     [RequireComponent(typeof(GraphicRaycaster))]
     public class CalibrationUI : MonoBehaviour
@@ -55,7 +54,6 @@ namespace Kiniko.UI
             panel = new GameObject("PanelTombolKalibrasi", typeof(RectTransform));
             panel.transform.SetParent(transform, false);
 
-            // Posisi bawah-tengah, mengikuti ukuran Canvas.
             AturRect((RectTransform)panel.transform,
                 new Vector2(0.31f, 0.17f), new Vector2(0.69f, 0.25f));
 
@@ -97,7 +95,6 @@ namespace Kiniko.UI
             Button tombol = go.GetComponent<Button>();
             tombol.targetGraphic = gambar;
 
-            // Jangan ubah warna menjadi abu-abu ketika interactable = false.
             tombol.transition = Selectable.Transition.None;
 
             GameObject label = new GameObject("Text", typeof(RectTransform),
@@ -148,15 +145,11 @@ namespace Kiniko.UI
 
         private void MulaiBermain()
         {
-            // Periksa lagi agar klik tidak lolos jika kalibrasi baru saja direset.
             if (sudahMulai || heightCalibration == null ||
                 !heightCalibration.isActiveAndEnabled || !heightCalibration.Selesai)
                 return;
 
             sudahMulai = true;
-
-            // Bekukan hasil kalibrasi. Kotak Cek tetap terlihat.
-            // Update dan panel status OnGUI HeightCalibration berhenti.
             heightCalibration.enabled = false;
             panel.SetActive(false);
 
