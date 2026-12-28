@@ -802,6 +802,7 @@ GameObject:
   - component: {fileID: 1361401134}
   - component: {fileID: 1361401133}
   - component: {fileID: 1361401135}
+  - component: {fileID: 1361401136}
   m_Layer: 0
   m_Name: DemoMoveAndJump
   m_TagString: Untagged
@@ -832,6 +833,8 @@ MonoBehaviour:
   zonaTengah: 0.065
   minimalKakiTerangkat: 0.025
   toleransiKotak: 0.02
+  suaraLompat: {fileID: 8300000, guid: 3c0439d25b60eb14cbfd14833876e9b2, type: 3}
+  ambangLompat: 0.04
 --- !u!4 &1361401134
 Transform:
   m_ObjectHideFlags: 0
@@ -872,6 +875,28 @@ MonoBehaviour:
   warnaTeks: {r: 0.13725491, g: 0.16470589, b: 0.21176471, a: 1}
   warnaBenar: {r: 0.13725491, g: 0.6627451, b: 0.42352942, a: 1}
   warnaSalah: {r: 0.7882353, g: 0.25490198, b: 0.2901961, a: 1}
+--- !u!114 &1361401136
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1361401132}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 558e758de1192bb469031ab565713407, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kiniko.Gameplay.AnimasiKotak
+  modelPlus1: {fileID: 919132149155446097, guid: 77873596153d17e4a9dd11754e0d6aef, type: 3}
+  modelNol: {fileID: 919132149155446097, guid: dbc2247928c9ffa40af7814032b9e113, type: 3}
+  rotasiAwal: 180
+  suaraBenar: {fileID: 8300000, guid: 3cd5c6da9a0320c42b40056e4d743147, type: 3}
+  suaraSalah: {fileID: 8300000, guid: 75123030999022143a0e20047cf93d9a, type: 3}
+  waktuNaik: 0.35
+  waktuPutar: 0.8
+  waktuTurun: 0.35
+  ukuranAngka: 1.6
+  tinggiPantul: 0.35
 --- !u!1 &1428121147 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 8571076844135231237, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
