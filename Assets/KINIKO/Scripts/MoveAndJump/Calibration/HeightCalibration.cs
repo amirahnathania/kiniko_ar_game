@@ -14,6 +14,12 @@ namespace Kiniko.Gameplay
         [SerializeField] private int jumlahSampel = 30;
         [SerializeField] private bool balikX = false;            // centang kalau kiri-kanan terbalik
 
+
+        [Header("Suara")]
+        [SerializeField] private AudioClip suaraBerhasil;
+        [SerializeField, Range(0f, 1f)] private float volumeSuara = 0.8f;
+        private AudioSource pemutar;
+
         public bool Selesai { get; private set; }
         public static HeightCalibration Instance;
 
@@ -156,6 +162,21 @@ namespace Kiniko.Gameplay
 
             Selesai = true;
             status = "Selesai";
+            BunyikanBerhasil();
+        }
+
+        // Dipanggil sekali setiap kalibrasi berhasil.
+        private void BunyikanBerhasil()
+        {
+            if (suaraBerhasil == null) return;
+            if (pemutar == null)
+            {
+                pemutar = gameObject.AddComponent<AudioSource>();
+                pemutar.playOnAwake = false;
+                pemutar.spatialBlend = 0f; // suara 2D
+            }
+            pemutar.Stop();
+            pemutar.PlayOneShot(suaraBerhasil, volumeSuara);
         }
 
         // Konversi koordinat MediaPipe (y=0 di atas kamera) ke anchor parent

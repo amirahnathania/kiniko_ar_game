@@ -16,6 +16,7 @@ namespace Kiniko.Gameplay
         [Header("Suara")]
         [SerializeField] private AudioClip suaraBenar;
         [SerializeField] private AudioClip suaraSalah;
+        [SerializeField, Range(0f, 1f)] private float volumeSalah = 0.5f;
 
         [Header("Waktu (total 1,5 detik)")]
         [SerializeField] private float waktuNaik = 0.35f;
@@ -34,7 +35,8 @@ namespace Kiniko.Gameplay
         private Coroutine jalan;
         private AudioSource pemutar;
 
-        public void Mainkan(RectTransform kotakCek, bool benar, Func<float> doronganKepala)
+        public void Mainkan(RectTransform kotakCek, bool benar, Func<float> doronganKepala,
+            float jedaSuara = 0f)
         {
             Berhenti();
             GameObject model = benar ? modelPlus1 : modelNol;
@@ -45,8 +47,8 @@ namespace Kiniko.Gameplay
             }
             kotak = kotakCek;
             anchorAwal = kotak.anchorMin;
-            jalan = StartCoroutine(Animasi(model, doronganKepala));
-            Bunyikan(benar ? suaraBenar : suaraSalah); // bersamaan dengan angka muncul
+            jalan = StartCoroutine(Animasi(model, doronganKepala,
+                benar ? suaraBenar : suaraSalah, jedaSuara));
         }
 
         private void Bunyikan(AudioClip suara)
@@ -59,7 +61,7 @@ namespace Kiniko.Gameplay
                 pemutar.spatialBlend = 0f; // suara 2D
             }
             pemutar.Stop();
-            pemutar.PlayOneShot(suara);
+            pemutar.PlayOneShot(suara, suara == suaraSalah ? volumeSalah : 1f);
         }
 
         public void Berhenti()
@@ -74,7 +76,8 @@ namespace Kiniko.Gameplay
 
         private void OnDestroy() => Berhenti();
 
-        private IEnumerator Animasi(GameObject model, Func<float> doronganKepala)
+        private IEnumerator Animasi(GameObject model, Func<float> doronganKepala,
+            AudioClip suara, float jeda)
         {
             Transform putar = BuatPanggung(model);
 
@@ -102,8 +105,9 @@ namespace Kiniko.Gameplay
             float tinggiAnchor = KotakDiLayar().height /
                 Mathf.Max(1f, Screen.height);
             float dorong = 0f;
+            bool sudahBunyi = false;
 
-            for (float t = 0f; t < total; t += Time.deltaTime)
+            for (float t = 0f; t < total + jeda; t += Time.deltaTime)
             {
                 // 1. Kotak terpantul, mengikuti dorongan kepala
                 float pantul = t < 0.3f
@@ -116,6 +120,11 @@ namespace Kiniko.Gameplay
                 kotak.ForceUpdateRectTransforms();
 
                 // 2. Angka naik, berhenti sambil berputar, lalu turun
+                // angka dan suaranya muncul bersamaan, setelah suara lompat
+                float ta = t - jeda;
+                if (ta >= 0f && !sudahBunyi) { Bunyikan(suara); sudahBunyi = true; }
+                gambar.enabled = ta >= 0f;
+
                 Rect k = KotakDiLayar();
                 float s = k.height * ukuranAngka;
                 masker.anchoredPosition = new Vector2(k.center.x, k.yMax);
@@ -125,19 +134,19 @@ namespace Kiniko.Gameplay
                 float bawah = -s * 0.5f;
                 float atas = Mathf.Min(s * 0.55f, Screen.height - k.yMax - s * 0.35f);
                 float y = atas, sudut = 0f;
-                if (t < waktuNaik)
+                if (ta < waktuNaik)
                 {
-                    float p = t / waktuNaik;
+                    float p = Mathf.Clamp01(ta / waktuNaik);
                     y = Mathf.Lerp(bawah, atas, 1f - (1f - p) * (1f - p)); // cepat lalu melambat
                 }
-                else if (t < waktuNaik + waktuPutar)
+                else if (ta < waktuNaik + waktuPutar)
                 {
                     // minus = berputar ke kanan
-                    sudut = -360f * Mathf.SmoothStep(0f, 1f, (t - waktuNaik) / waktuPutar);
+                    sudut = -360f * Mathf.SmoothStep(0f, 1f, (ta - waktuNaik) / waktuPutar);
                 }
                 else
                 {
-                    float p = (t - waktuNaik - waktuPutar) / waktuTurun;
+                    float p = (ta - waktuNaik - waktuPutar) / waktuTurun;
                     y = Mathf.Lerp(atas, bawah, p * p); // makin cepat masuk kotak
                 }
                 rt.anchoredPosition = new Vector2(0f, y);
