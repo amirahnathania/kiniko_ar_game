@@ -24,14 +24,24 @@ namespace Kiniko.Gameplay
         [SerializeField] private float minimalKakiTerangkat = 0.025f;
         [SerializeField] private float toleransiKotak = 0.02f;
 
+        [Header("Musik Latar")]
+        [SerializeField] private AudioClip musikLatar;
+        [SerializeField, Range(0f, 1f)] private float volumeMusik = 0.15f;
+        private AudioSource pemutarMusik;
+
         [Header("Suara Lompat")]
         [SerializeField] private AudioClip suaraLompat;
-        [SerializeField] private float ambangLompat = 0.025f; // makin kecil, makin cepat bunyi
+        [SerializeField] private float ambangLompat = 0.04f; // makin kecil, makin peka
         [SerializeField, Range(0f, 1f)] private float volumeLompat = 0.45f;
         [SerializeField] private float kecepatanSuaraLompat = 1.3f;
 
+        [SerializeField] private float durasiSuaraLompat = 0.3f; // setelah ini giliran suara benar/salah
         private AudioSource pemutarLompat;
-        private float lantaiKaki, lantaiKepala, mulaiMelayang, lompatTerakhir;
+        private float lantaiKiri, lantaiKanan, lantaiKepala, mulaiMelayang, lompatTerakhir;
+        private int hitungNaik;
+        private long frameTerakhir;
+        private readonly System.Collections.Generic.Queue<(float waktu, PoseFrame pose)> riwayat =
+            new System.Collections.Generic.Queue<(float waktu, PoseFrame pose)>();
         private bool punyaLantai, sedangMelayang;
 
         private enum State { BelumMulai, Countdown, Bermain, Feedback, Jeda, Selesai }
@@ -49,7 +59,7 @@ namespace Kiniko.Gameplay
         private struct PoseFrame
         {
             public bool valid;
-            public float bodyX, headX, crownY, feetY, aspect;
+            public float bodyX, headX, crownY, feetY, aspect, kiriY, kananY;
             public long timestamp;
         }
 
@@ -111,6 +121,8 @@ namespace Kiniko.Gameplay
             frame.crownY = img[0].y - hidungKePuncak * bahuLayar / bahuMeter;
             frame.feetY = (img[27].y + img[28].y) / 2f;
             frame.aspect = cameraAspect;
+            frame.kiriY = img[27].y;
+            frame.kananY = img[28].y;
             SimpanPose(frame);
         }
 
@@ -189,6 +201,8 @@ namespace Kiniko.Gameplay
             var animasi = GetComponent<AnimasiKotak>();
             if (animasi != null) animasi.Berhenti();
 
+            if (pemutarMusik != null) pemutarMusik.Stop(); // mulai dari awal lagi
+
             nomor = benar = 0;
             nyawa = Mathf.Clamp(nyawaAwal,1,15);
             posisiTengah = kotakCek.anchorMin.x;
@@ -208,44 +222,61 @@ namespace Kiniko.Gameplay
             state = State.Countdown;
         }
 
-        // Bunyi setiap kali pemain melompat, di dalam maupun di luar giliran soal.
+        // Bunyi hanya untuk lompatan sungguhan: kedua kaki dan kepala naik,
+        // cepat, tidak sedang bergeser, dan terbaca di dua frame berturut-turut.
         private void CekSuaraLompat()
         {
-            if (suaraLompat == null || state == State.Jeda) return;
+            if (suaraLompat == null || state == State.Jeda || state == State.Feedback) return;
             if (!AmbilPose(out PoseFrame pose)) { punyaLantai = false; return; }
+            if (pose.timestamp == frameTerakhir) return; // hanya proses data baru
+            frameTerakhir = pose.timestamp;
 
-            float tinggi = pose.feetY - pose.crownY;
+            float sekarang = Time.unscaledTime;
+            riwayat.Enqueue((sekarang, pose));
+            while (riwayat.Count > 1 && sekarang - riwayat.Peek().waktu > 0.35f) riwayat.Dequeue();
+            PoseFrame dulu = riwayat.Peek().pose;
+
             if (!punyaLantai)
             {
-                lantaiKaki = pose.feetY;
+                lantaiKiri = pose.kiriY;
+                lantaiKanan = pose.kananY;
                 lantaiKepala = pose.crownY;
                 punyaLantai = true;
                 sedangMelayang = false;
+                hitungNaik = 0;
                 return;
             }
 
-            // y layar makin kecil = makin ke atas. Kaki DAN kepala harus naik.
-            float naikKaki = lantaiKaki - pose.feetY;
+            // y layar makin kecil = makin ke atas
+            float ambang = ambangLompat * (pose.feetY - pose.crownY);
+            float naikKiri = lantaiKiri - pose.kiriY;
+            float naikKanan = lantaiKanan - pose.kananY;
             float naikKepala = lantaiKepala - pose.crownY;
-            float ambang = ambangLompat * tinggi;
 
-            if (!sedangMelayang && naikKaki > ambang && naikKepala > ambang)
+            bool terangkat = naikKiri > ambang && naikKanan > ambang && naikKepala > ambang;
+            bool cepat = dulu.crownY - pose.crownY > ambang * 0.7f;
+            bool diam = Mathf.Abs(pose.bodyX - dulu.bodyX) < 0.04f;
+
+            if (sedangMelayang)
             {
-                sedangMelayang = true;
-                mulaiMelayang = Time.unscaledTime;
-                if (Time.unscaledTime - lompatTerakhir > 0.4f) BunyikanLompat();
+                if (naikKiri < ambang * 0.5f || naikKanan < ambang * 0.5f) sedangMelayang = false;
+                else if (sekarang - mulaiMelayang > 1.2f) punyaLantai = false; // bukan lompat
             }
-            else if (sedangMelayang)
+            else if (terangkat && diam && (cepat || hitungNaik > 0))
             {
-                if (naikKaki < ambang * 0.5f) sedangMelayang = false;
-                else if (Time.unscaledTime - mulaiMelayang > 1.2f) punyaLantai = false; // bukan lompat
+                if (++hitungNaik < 2) return;
+                sedangMelayang = true;
+                mulaiMelayang = sekarang;
+                hitungNaik = 0;
+                if (sekarang - lompatTerakhir > 0.6f) BunyikanLompat();
             }
             else
             {
-                // posisi berdiri mengikuti pelan-pelan
-                float ikut = Time.unscaledDeltaTime * 2f;
-                lantaiKaki = Mathf.Lerp(lantaiKaki, pose.feetY, ikut);
-                lantaiKepala = Mathf.Lerp(lantaiKepala, pose.crownY, ikut);
+                // posisi berdiri mengikuti
+                hitungNaik = 0;
+                lantaiKiri = Mathf.Lerp(lantaiKiri, pose.kiriY, 0.15f);
+                lantaiKanan = Mathf.Lerp(lantaiKanan, pose.kananY, 0.15f);
+                lantaiKepala = Mathf.Lerp(lantaiKepala, pose.crownY, 0.15f);
             }
         }
 
@@ -265,9 +296,41 @@ namespace Kiniko.Gameplay
             pemutarLompat.Play();
         }
 
+        // Musik menyala selama sesi, berhenti sementara saat jeda.
+        private void AturMusik()
+        {
+            if (musikLatar == null) return;
+            bool main = state == State.Bermain || state == State.Feedback;
+            if (pemutarMusik == null)
+            {
+                if (!main) return;
+                pemutarMusik = gameObject.AddComponent<AudioSource>();
+                pemutarMusik.playOnAwake = false;
+                pemutarMusik.spatialBlend = 0f;
+                pemutarMusik.loop = true;
+                pemutarMusik.clip = musikLatar;
+            }
+            pemutarMusik.volume = volumeMusik;
+
+            if (main && !pemutarMusik.isPlaying) pemutarMusik.Play();
+            else if (state == State.Jeda) pemutarMusik.Pause();
+            else if (state == State.Selesai) pemutarMusik.Stop();
+        }
+
+        // Kecilkan lalu matikan suara lompat tepat sebelum giliran suara berikutnya.
+        private void RedamSuaraLompat()
+        {
+            if (pemutarLompat == null || !pemutarLompat.isPlaying) return;
+            float sisa = lompatTerakhir + durasiSuaraLompat - Time.unscaledTime;
+            if (sisa <= 0f) pemutarLompat.Stop();
+            else pemutarLompat.volume = volumeLompat * Mathf.Clamp01(sisa / 0.08f);
+        }
+
         private void Update()
         {
+            RedamSuaraLompat();
             CekSuaraLompat();
+            AturMusik();
 
             if (state == State.Countdown)
             {
@@ -379,13 +442,13 @@ namespace Kiniko.Gameplay
             float zonaTengahAktual = zonaTengah * skalaX;
             float toleransiY = toleransiKotak * skalaY;
 
-            if (geser <= -batasGeserAktual)
+            if (pose.bodyX <= 0.30f) // tengah badan sudah masuk bubble kiri
             {
                 Pilih(0);
                 siapLompat = false;
                 return;
             }
-            if (geser >= batasGeserAktual)
+            if (pose.bodyX >= 0.70f) // tengah badan sudah masuk bubble kanan
             {
                 Pilih(1);
                 siapLompat = false;
@@ -475,7 +538,7 @@ namespace Kiniko.Gameplay
         {
             if (state != State.Bermain) return;
             state = State.Feedback;
-            sisaTahap = 1.6f; // beri waktu animasi 1,5 detik
+            sisaTahap = 1.9f; // jeda suara lompat + animasi 1,5 detik
             bool betul = !waktuHabis && pilihan == jawabanBenar;
             if (betul) benar++;
             else nyawa--;
@@ -489,6 +552,11 @@ namespace Kiniko.Gameplay
             var animasi = GetComponent<AnimasiKotak>();
             if (animasi == null) return;
 
+            // Selalu ada suara lompat dulu, baru suara benar/salah.
+            if (suaraLompat != null && Time.unscaledTime - lompatTerakhir > 0.8f) BunyikanLompat();
+            float jeda = suaraLompat == null
+                ? 0f : Mathf.Max(0f, lompatTerakhir + durasiSuaraLompat - Time.unscaledTime);
+
             float batasY = kotakCek.anchorMin.y;
             animasi.Mainkan(kotakCek, betul, () =>
             {
@@ -498,7 +566,7 @@ namespace Kiniko.Gameplay
                     kalibrasi.CobaKoordinatWebcam(pose.headX, pose.crownY, out Vector2 kepala))
                     return kepala.y - batasY;
                 return 0f;
-            });
+            }, jeda);
         }
 
         private void Jeda()
