@@ -107,15 +107,12 @@ namespace Kiniko.Gameplay
 
             if (Selesai)
             {
-                // tinggi berubah cukup lama: kemungkinan pemain sudah ganti
                 if (Mathf.Abs(s.y - hasil) < 0.07f) mulaiBeda = -1f;
                 else if (mulaiBeda < 0f) mulaiBeda = Time.time;
                 else if (Time.time - mulaiBeda > 2.5f) Ulangi();
                 return;
             }
 
-            // Pastikan posisi target bisa masuk ke area webcam sebelum
-            // mengumpulkan sampel stabil. Jangan memaksa posisi kotak turun.
             float xSampel = balikX ? 1f - s.x : s.x;
             if (!CobaPosisikanKotak(xSampel, s.y))
             {
@@ -126,7 +123,7 @@ namespace Kiniko.Gameplay
 
             target.Add(s.y);
             targetX.Add(s.x);
-            status = "Kalibrasi " + target.Count + "/" + jumlahSampel;
+            status = $"Kalibrasi {Mathf.FloorToInt(target.Count * 10f / jumlahSampel) * 10}%";
             if (target.Count < jumlahSampel) return;
 
             target.Sort();

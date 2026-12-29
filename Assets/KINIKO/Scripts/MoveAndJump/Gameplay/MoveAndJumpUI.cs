@@ -1,17 +1,17 @@
 using System;
 using TMPro;
+using Kiniko.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace Kiniko.Gameplay
 {
-    // UI permanen: tidak mengambil data dari database atau dari soal demo.
-    // Game manager mengirimkan pertanyaan, jawaban, nyawa, timer, dan status.
     public class MoveAndJumpUI : MonoBehaviour
     {
         [Header("Area tampilan")]
         [SerializeField] private RectTransform areaWebcam;
+        [SerializeField] private CountdownHeaderUI headerCountdown;
         [SerializeField] private bool sesuaikanRasioKamera = true;
         [SerializeField] private float rasioKameraCadangan = 16f / 9f;
         [SerializeField, Range(0.01f, 0.15f)] private float marginHorizontal = 0.045f;
@@ -30,23 +30,16 @@ namespace Kiniko.Gameplay
         [SerializeField] private Color warnaSalah = new Color32(201, 65, 74, 255);
 
         private GameObject canvasObject;
-        private RectTransform viewport, game, kartuSoal, menuRoot, menuPause, menuKonfirmasi;
+        private RectTransform viewport, game, menuRoot, menuPause, menuKonfirmasi;
         private RectTransform kotakCek;
-        private RectTransform areaInformasi;
+        private GameHeaderUI header;
         // Cadangan posisi batas header ketika RectTransform Body belum siap.
         private const float BatasBawahHeaderCadangan = .78f;
-        // Warna khusus header, independen dari warna bubble jawaban.
-        private static readonly Color warnaBiruInformasi = new Color32(21, 107, 182, 255);
-        private static readonly Color warnaTeksInformasi = new Color32(35, 38, 56, 255);
-        private TextMeshProUGUI pertanyaan, progres, jawabanKiri, jawabanKanan, timer, info, countdown;
-        private Image gambarSoal;
-        private Image[] hati;
-        private Sprite heartSprite, roundedSprite;
-        private Texture2D heartTexture, roundedTexture;
+        private TextMeshProUGUI jawabanKiri, jawabanKanan, info, countdown;
+        private Sprite roundedSprite;
         private Rect viewportPixels;
         private BubbleStage stage;
         private int pilihan = -1;
-        private bool adaGambar;
         private bool sudahDibuat;
         private bool tataLetakKotor = true;
         private Rect kotakTerakhir;
@@ -57,7 +50,7 @@ namespace Kiniko.Gameplay
             new Vector2(.68f,.755f), new Vector2(.32f,.75f),
             new Vector2(.68f,.81f), new Vector2(.5f,.75f)
         };
-        private Action pauseAction, lanjutAction, ulangAction, menuAction;
+        private Action lanjutAction, ulangAction, menuAction;
 
         public bool Siapkan(RectTransform kotak, int jumlahNyawa, Action pause,
             Action lanjut, Action ulang, Action kembali)
@@ -82,7 +75,6 @@ namespace Kiniko.Gameplay
             }
 
             kotakCek = kotak;
-            pauseAction = pause;
             lanjutAction = lanjut;
             ulangAction = ulang;
             menuAction = kembali;
@@ -103,20 +95,10 @@ namespace Kiniko.Gameplay
             viewport.gameObject.AddComponent<RectMask2D>();
             game = Panel("Gameplay", viewport, Vector2.zero, Vector2.one);
 
-            heartTexture = BuatTeksturHati();
-            heartSprite = Sprite.Create(heartTexture, new Rect(0, 0, 64, 64), new Vector2(.5f, .5f));
-            roundedTexture = BuatTeksturBulat();
-            roundedSprite = Sprite.Create(roundedTexture, new Rect(0, 0, 64, 64),
-                new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(20, 20, 20, 20));
+            header = new GameHeaderUI(canvasObject.transform, font, jumlahNyawa,
+                pause, BatasBawahHeaderCadangan);
+            roundedSprite = header.RoundedSprite;
 
-            // Header berdiri sendiri, di luar viewport webcam dan RectMask2D.
-            // Latar solid, memenuhi tepi layar tanpa celah/sudut transparan.
-            areaInformasi = Kotak("AreaInformasi", canvasObject.transform,
-                new Vector2(0f, BatasBawahHeaderCadangan), Vector2.one,
-                new Color32(194,222,240,255), false).rectTransform;
-
-            BuatHUD(Mathf.Clamp(jumlahNyawa, 1, 15));
-            BuatKartuSoal();
             BuatJawaban("JawabanKiri", new Vector2(.025f, .31f), new Vector2(.30f, .58f),
                 new Rect(0, 0, .5f, 1), out jawabanKiri);
             BuatJawaban("JawabanKanan", new Vector2(.70f, .31f), new Vector2(.975f, .58f),
@@ -125,10 +107,17 @@ namespace Kiniko.Gameplay
                 new Color(.07f,.24f,.40f,.88f));
             info = Teks("Info", barInfo.rectTransform, "", new Vector2(.02f,.03f), new Vector2(.98f,.97f), 30, Color.white);
 
-            countdown = Teks("Countdown", viewport, "", new Vector2(.38f,.35f), new Vector2(.62f,.65f), 132, Color.white);
-            var outline = countdown.gameObject.AddComponent<Outline>();
-            outline.effectColor = warnaTerpilih;
-            outline.effectDistance = new Vector2(3,-3);
+            countdown = Teks("Countdown", viewport, "", new Vector2(.38f,.35f), new Vector2(.62f,.65f), 165, Color.white);
+
+            var materialCountdown = countdown.fontMaterial;
+            materialCountdown.EnableKeyword("UNDERLAY_ON");
+            materialCountdown.SetColor("_UnderlayColor", new Color(0f, 0f, 0f, .8f));
+            materialCountdown.SetFloat("_UnderlayOffsetX", .7f);
+            materialCountdown.SetFloat("_UnderlayOffsetY", -.7f);
+            materialCountdown.SetFloat("_UnderlayDilate", .2f);
+            materialCountdown.SetFloat("_UnderlaySoftness", .15f);
+            countdown.UpdateMeshPadding();
+
             countdown.gameObject.SetActive(false);
 
             BuatPause();
@@ -137,49 +126,6 @@ namespace Kiniko.Gameplay
             Canvas.ForceUpdateCanvases();
             SesuaikanArea();
             return true;
-        }
-
-        private void BuatHUD(int jumlahNyawa)
-        {
-            // Seluruh HUD berada di dalam area informasi.
-            var p = Tombol("Pause", areaInformasi, new Vector2(.055f,.24f), new Vector2(.125f,.76f),
-                warnaBiruInformasi, "", 40, () => pauseAction?.Invoke());
-            // Dua batang untuk ikon pause; tidak bergantung pada glyph font.
-            var pRect = p.GetComponent<RectTransform>();
-            Kotak("GarisKiri", pRect, new Vector2(.32f,.23f), new Vector2(.44f,.77f), Color.white);
-            Kotak("GarisKanan", pRect, new Vector2(.56f,.23f), new Vector2(.68f,.77f), Color.white);
-
-            hati = new Image[jumlahNyawa];
-            float start = .83f, space = .155f / jumlahNyawa;
-            for (int i = 0; i < hati.Length; i++)
-            {
-                float x = start + i * space;
-                hati[i] = Kotak("Nyawa" + (i + 1), areaInformasi, new Vector2(x,.50f),
-                    new Vector2(x + space * .85f,.91f), Color.white, false);
-                hati[i].sprite = heartSprite;
-                hati[i].preserveAspect = true;
-            }
-
-            var t = Kotak("Timer", areaInformasi, new Vector2(.83f,.10f), new Vector2(.985f,.44f), Color.white);
-            timer = Teks("Waktu", t.rectTransform, "01:00", Vector2.zero, Vector2.one, 48, warnaTeksInformasi);
-        }
-
-        private void BuatKartuSoal()
-        {
-            // Kartu soal selalu di tengah (anchor X simetris) dengan tinggi tetap.
-            var panel = Kotak("KartuSoal", areaInformasi, new Vector2(.185f,.08f),
-                new Vector2(.815f,.82f), Color.white);
-            panel.pixelsPerUnitMultiplier = .70f;
-            kartuSoal = panel.rectTransform;
-
-            // Kapsul nomor soal menonjol di atas kartu putih seperti referensi.
-            var badge = Kotak("BadgeSoal", kartuSoal, new Vector2(.34f,.875f), new Vector2(.66f,1.23f), warnaBiruInformasi);
-            badge.pixelsPerUnitMultiplier = .50f;
-            progres = Teks("NomorSoal", badge.rectTransform, "", new Vector2(.04f,.05f), new Vector2(.96f,.95f), 34, Color.white);
-            pertanyaan = Teks("Pertanyaan", kartuSoal, "", new Vector2(.035f,.045f), new Vector2(.965f,.84f), 50, warnaTeksInformasi);
-            gambarSoal = Kotak("GambarSoal", kartuSoal, new Vector2(.38f,.44f), new Vector2(.62f,.84f), Color.white, false);
-            gambarSoal.preserveAspect = true;
-            gambarSoal.gameObject.SetActive(false);
         }
 
         private void BuatJawaban(string nama, Vector2 min, Vector2 max, Rect uv, out TextMeshProUGUI label)
@@ -230,35 +176,27 @@ namespace Kiniko.Gameplay
         public void TampilkanGameplay(bool tampil)
         {
             game.gameObject.SetActive(tampil);
-            areaInformasi.gameObject.SetActive(tampil);
+            header.Tampilkan(tampil);
         }
 
         public void TampilkanSoal(string teksSoal, Sprite gambar, int nomor, int total, string kiri, string kanan)
         {
-            pertanyaan.text = teksSoal;
-            progres.text = $"Soal {nomor}/{total}";
+            header.TampilkanSoal(teksSoal, gambar, nomor, total);
             jawabanKiri.text = kiri;
             jawabanKanan.text = kanan;
-            adaGambar = gambar != null;
             tataLetakKotor = true;
-            gambarSoal.sprite = gambar;
-            gambarSoal.gameObject.SetActive(adaGambar);
-            Tempat(pertanyaan.rectTransform, new Vector2(.035f,.045f),
-                new Vector2(.965f, adaGambar ? .42f : .84f));
             SetPilihan(-1);
             SesuaikanArea();
         }
 
         public void SetNyawa(int jumlah)
         {
-            for (int i = 0; i < hati.Length; i++)
-                hati[i].color = i < jumlah ? new Color32(228,64,89,255) : new Color32(145,145,150,255);
+            header.SetNyawa(jumlah);
         }
 
         public void SetTimer(float sisa)
         {
-            int detik = Mathf.Max(0, Mathf.CeilToInt(sisa));
-            timer.text = $"{detik / 60:00}:{detik % 60:00}";
+            header.SetTimer(sisa);
         }
 
         public void SetInfo(string teks) { info.text = teks; }
@@ -268,6 +206,19 @@ namespace Kiniko.Gameplay
             countdown.gameObject.SetActive(angka > 0);
             countdown.text = angka > 0 ? angka.ToString() : "";
             countdown.transform.SetAsLastSibling();
+
+            if (headerCountdown != null)
+            {
+                if (angka > 0)
+                {
+                    header.Tampilkan(false);
+                    headerCountdown.Tampilkan();
+                }
+                else
+                {
+                    headerCountdown.Sembunyikan();
+                }
+            }
         }
 
         public void SetPilihan(int sisi)
@@ -320,8 +271,6 @@ namespace Kiniko.Gameplay
         {
             if (areaWebcam == null || Screen.width < 2 || Screen.height < 2) return;
 
-            // Annotatable Screen berada di bawah Body. Gunakan sisi atas Body
-            // sebagai pemisah, bukan sisi atas gambar webcam yang mungkin letterbox.
             float batasHeader = BatasBawahHeaderCadangan;
             var body = areaWebcam.parent as RectTransform;
             if (body != null)
@@ -333,13 +282,14 @@ namespace Kiniko.Gameplay
                     batasHeader = batasBody;
             }
 
-            Vector2 minHeader = new Vector2(0f, batasHeader);
-            if (areaInformasi.anchorMin != minHeader ||
-                areaInformasi.anchorMax != Vector2.one)
-                Tempat(areaInformasi, minHeader, Vector2.one);
-
             Rect kamera = ScreenRect(areaWebcam);
             if (kamera.width < 2 || kamera.height < 2) return;
+
+            header.AturBatasBawah(
+                batasHeader,
+                Mathf.Clamp01(kamera.xMin / Screen.width),
+                Mathf.Clamp01(kamera.xMax / Screen.width)
+            );
 
             if (sesuaikanRasioKamera)
             {
@@ -352,7 +302,6 @@ namespace Kiniko.Gameplay
                     if (height > 0 && width > 0)
                     {
                         aspect = width / height;
-                        // Pilih orientasi yang sejalan dengan frame tampilan.
                         if ((aspect < 1f) != (kamera.width < kamera.height)) aspect = 1f / aspect;
                     }
                 }
@@ -372,8 +321,6 @@ namespace Kiniko.Gameplay
             }
 
             Rect screen = new Rect(0,0,Screen.width,Screen.height);
-            // Bubble dan petunjuk tetap menggunakan viewport kamera asli,
-            // namun tidak dapat keluar ke bagian informasi di atas.
             Rect areaBermain = new Rect(0f, 0f, Screen.width, Screen.height * batasHeader);
             Rect safe = Intersection(Intersection(Intersection(kamera, Screen.safeArea), screen), areaBermain);
             if (safe.width < 2 || safe.height < 2) return;
@@ -399,7 +346,7 @@ namespace Kiniko.Gameplay
 
         private void AturKartuSoal(Rect kotak)
         {
-            Tempat(kartuSoal, new Vector2(.185f,.08f), new Vector2(.815f,.82f));
+            header.AturKartuSoal();
         }
 
         private static Rect ScreenRect(RectTransform rect)
@@ -442,7 +389,6 @@ namespace Kiniko.Gameplay
                     f.sharedMesh.name.IndexOf("BubbleSquare", StringComparison.OrdinalIgnoreCase) >= 0)
                     return f.sharedMesh;
             }
-            // Jangan mengambil Cube tambahan jika FBX berisi beberapa mesh.
             if (filters.Length == 1) return filters[0].sharedMesh;
             return null;
         }
@@ -509,76 +455,13 @@ namespace Kiniko.Gameplay
             rt.offsetMin = rt.offsetMax = Vector2.zero;
         }
 
-   private static Texture2D BuatTeksturHati()
-{
-    var tex = new Texture2D(
-        64, 64, TextureFormat.RGBA32, false
-    );
-
-    tex.filterMode = FilterMode.Bilinear;
-    tex.wrapMode = TextureWrapMode.Clamp;
-
-    for (int y = 0; y < 64; y++)
-    {
-        for (int x = 0; x < 64; x++)
-        {
-            float alpha = 0f;
-
-            for (int sy = 0; sy < 4; sy++)
-            {
-                for (int sx = 0; sx < 4; sx++)
-                {
-                    float px =
-                        (x + (sx + 0.5f) / 4f - 32f) / 24f;
-
-                    float py =
-                        (y + (sy + 0.5f) / 4f - 29f) / 24f;
-
-                    float a = px * px + py * py - 1f;
-
-                    float v = a * a * a
-                        - px * px * py * py * py;
-
-                    if (v <= 0f)
-                        alpha += 1f / 16f;
-                }
-            }
-
-            tex.SetPixel(
-                x, y, new Color(1f, 1f, 1f, alpha)
-            );
-        }
-    }
-
-    tex.Apply();
-    return tex;
-}
-        private static Texture2D BuatTeksturBulat()
-        {
-            var tex = new Texture2D(64,64,TextureFormat.RGBA32,false);
-            for (int y=0;y<64;y++) for(int x=0;x<64;x++)
-            {
-                float dx=Mathf.Max(0,Mathf.Abs(x-31.5f)-15.5f);
-                float dy=Mathf.Max(0,Mathf.Abs(y-31.5f)-15.5f);
-                float alpha=Mathf.Clamp01(16.5f-Mathf.Sqrt(dx*dx+dy*dy));
-                tex.SetPixel(x,y,new Color(1,1,1,alpha));
-            }
-            tex.Apply();
-            return tex;
-        }
-
         private void OnDestroy()
         {
             if (stage != null) stage.Dispose();
+            if (header != null) header.Dispose();
             if (canvasObject != null) Destroy(canvasObject);
-            if (heartSprite != null) Destroy(heartSprite);
-            if (heartTexture != null) Destroy(heartTexture);
-            if (roundedSprite != null) Destroy(roundedSprite);
-            if (roundedTexture != null) Destroy(roundedTexture);
         }
 
-        // Satu kamera RenderTexture untuk dua objek MESH 3D asli dari FBX.
-        // Hanya dirender kembali saat warna berubah untuk mengurangi beban TV.
         private sealed class BubbleStage : IDisposable
         {
             private const int Layer = 31;
