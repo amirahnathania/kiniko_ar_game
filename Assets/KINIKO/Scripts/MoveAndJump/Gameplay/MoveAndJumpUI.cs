@@ -3,6 +3,7 @@ using TMPro;
 using Kiniko.UI;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Kiniko.Gameplay
@@ -12,6 +13,7 @@ namespace Kiniko.Gameplay
         [Header("Area tampilan")]
         [SerializeField] private RectTransform areaWebcam;
         [SerializeField] private CountdownHeaderUI headerCountdown;
+        [SerializeField] private GameResultHeaderUI headerHasil;
         [SerializeField] private bool sesuaikanRasioKamera = true;
         [SerializeField] private float rasioKameraCadangan = 16f / 9f;
         [SerializeField, Range(0.01f, 0.15f)] private float marginHorizontal = 0.045f;
@@ -33,6 +35,7 @@ namespace Kiniko.Gameplay
         private RectTransform viewport, game, menuRoot, menuPause, menuKonfirmasi;
         private RectTransform kotakCek;
         private GameHeaderUI header;
+        private GameResultUI hasilUI;
         // Cadangan posisi batas header ketika RectTransform Body belum siap.
         private const float BatasBawahHeaderCadangan = .78f;
         private TextMeshProUGUI jawabanKiri, jawabanKanan, info, countdown;
@@ -145,31 +148,58 @@ namespace Kiniko.Gameplay
 
         private void BuatPause()
         {
-            menuRoot = Panel("MenuOverlay", viewport, Vector2.zero, Vector2.one);
-            Kotak("LatarGelap", menuRoot, Vector2.zero, Vector2.one, new Color(0,0,0,.58f), false).raycastTarget = true;
-            menuPause = Kotak("MenuPause", menuRoot, new Vector2(.27f,.22f), new Vector2(.73f,.80f), Color.white).rectTransform;
-            Teks("Judul", menuPause, "Permainan Dijeda", new Vector2(.05f,.73f), new Vector2(.95f,.94f), 52, warnaTeks);
-            Tombol("Lanjut", menuPause, new Vector2(.14f,.52f), new Vector2(.86f,.69f), warnaTerpilih,
-                "Lanjutkan", 40, () => lanjutAction?.Invoke());
-            Tombol("Ulang", menuPause, new Vector2(.14f,.31f), new Vector2(.86f,.48f), warnaTerpilih,
-                "Ulangi Permainan", 40, () =>
-                {
-                    menuPause.gameObject.SetActive(false);
-                    menuKonfirmasi.gameObject.SetActive(true);
-                });
-            Tombol("Kembali", menuPause, new Vector2(.14f,.1f), new Vector2(.86f,.27f), warnaTerpilih,
-                "Kembali ke Menu", 40, () => menuAction?.Invoke());
+            menuRoot = Panel("MenuOverlay", viewport,
+                Vector2.zero, Vector2.one);
 
-            menuKonfirmasi = Kotak("KonfirmasiUlang", menuRoot, new Vector2(.27f,.30f), new Vector2(.73f,.70f), Color.white).rectTransform;
-            Teks("Judul", menuKonfirmasi, "Ulangi permainan dari awal?", new Vector2(.07f,.48f), new Vector2(.93f,.92f), 43, warnaTeks);
-            Tombol("Batal", menuKonfirmasi, new Vector2(.07f,.12f), new Vector2(.48f,.4f), new Color32(135,145,155,255),
+            Kotak("LatarGelap", menuRoot,
+                Vector2.zero, Vector2.one,
+                Color.clear, false).raycastTarget = true;
+
+            var pauseUI = new GamePauseUI(
+                menuRoot,
+                font,
+                roundedSprite,
+                warnaTerpilih,
+                warnaTeks,
+                () => menuAction?.Invoke(),
+                () => lanjutAction?.Invoke(),
+                () =>
+                {
+                menuPause.gameObject.SetActive(false);
+                    menuKonfirmasi.gameObject.SetActive(true);
+                }
+            );
+
+            menuPause = pauseUI.Root;
+
+            menuKonfirmasi = Kotak("KonfirmasiUlang", menuRoot,
+                new Vector2(.27f,.30f),
+                new Vector2(.73f,.70f),
+                Color.white).rectTransform;
+
+            Teks("Judul", menuKonfirmasi,
+                "Ulangi permainan dari awal?",
+                new Vector2(.07f,.48f),
+                new Vector2(.93f,.92f),
+                43, warnaTeks);
+
+            Tombol("Batal", menuKonfirmasi,
+                new Vector2(.07f,.12f),
+                new Vector2(.48f,.4f),
+                new Color32(135,145,155,255),
                 "Batal", 38, () =>
                 {
                     menuKonfirmasi.gameObject.SetActive(false);
                     menuPause.gameObject.SetActive(true);
                 });
-            Tombol("Ulangi", menuKonfirmasi, new Vector2(.52f,.12f), new Vector2(.93f,.4f), warnaTerpilih,
-                "Ulangi", 38, () => ulangAction?.Invoke());
+
+            Tombol("Ulangi", menuKonfirmasi,
+                new Vector2(.52f,.12f),
+                new Vector2(.93f,.4f),
+                warnaTerpilih,
+                "Ulangi", 38,
+                () => ulangAction?.Invoke());
+
             menuRoot.gameObject.SetActive(false);
         }
 
@@ -251,13 +281,22 @@ namespace Kiniko.Gameplay
             TampilkanGameplay(false);
             TampilkanPause(false);
             SetCountdown(0);
-            var hasil = Kotak("Hasil", viewport, new Vector2(.25f,.27f), new Vector2(.75f,.75f), Color.white);
-            Teks("Judul", hasil.rectTransform, "Permainan Selesai", new Vector2(.06f,.67f),
-                new Vector2(.94f,.94f), 54, warnaTeks);
-            Teks("HasilJawaban", hasil.rectTransform, $"Jawaban benar: {benar}/{total}", new Vector2(.06f,.35f),
-                new Vector2(.94f,.66f), 52, warnaTeks);
-            Tombol("Kembali", hasil.rectTransform, new Vector2(.14f,.09f), new Vector2(.86f,.29f), warnaTerpilih,
-                "Kembali ke Menu", 40, () => menuAction?.Invoke());
+
+            if (headerHasil != null)
+                headerHasil.Tampilkan();
+
+            if (hasilUI == null)
+            {
+                hasilUI = new GameResultUI(
+                    viewport,
+                    font,
+                    () => menuAction?.Invoke(),
+                    () => SceneManager.LoadScene(
+                        SceneManager.GetActiveScene().name)
+                );
+            }
+
+            hasilUI.Tampilkan(benar, total);
         }
 
         private void LateUpdate()

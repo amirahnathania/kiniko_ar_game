@@ -621,12 +621,8 @@ namespace Kiniko.Gameplay
 
         private void KembaliKeMenu()
         {
-            if (Application.CanStreamedLevelBeLoaded("MainMenu"))
-                SceneManager.LoadScene("MainMenu");
-            else
-                Debug.LogError("MainMenu belum ada di Build Profiles.");
+            Kiniko.UI.MainMenuController.ReturnToModeSelect();
         }
-
         private void Akhiri()
         {
             state = State.Selesai;
