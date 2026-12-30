@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Mediapipe.Tasks.Vision.HandLandmarker;
+using Kiniko.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,6 +13,52 @@ namespace Kiniko.Gameplay
     public class BubbleGrabDemo : MonoBehaviour
     {
         public GameObject ModelBubble { get; set; }
+        public TMP_FontAsset FontJawaban { get; set; }
+
+        // Klip diberikan dari BubbleGrabCalibration sebelum GameplayPanel aktif.
+        private AudioSource musikSource, efekSource;
+        private AudioClip soundBenar, soundSalah;
+
+        public void AturAudio(AudioClip musik, AudioClip benar, AudioClip salah)
+        {
+            if (musikSource == null)
+            {
+                musikSource = gameObject.AddComponent<AudioSource>();
+                musikSource.playOnAwake = false;
+                musikSource.loop = true;
+                musikSource.spatialBlend = 0f;
+                musikSource.volume = 0.30f;
+            }
+
+            if (efekSource == null)
+            {
+                efekSource = gameObject.AddComponent<AudioSource>();
+                efekSource.playOnAwake = false;
+                efekSource.loop = false;
+                efekSource.spatialBlend = 0f;
+                efekSource.volume = 1f;
+            }
+
+            musikSource.clip = musik;
+            soundBenar = benar;
+            soundSalah = salah;
+        }
+
+        private void PutarEfekJawaban(bool betul)
+        {
+            AudioClip klip = betul ? soundBenar : soundSalah;
+            if (efekSource == null || klip == null) return;
+
+            // Satu efek untuk satu jawaban; musik latar tetap berjalan.
+            efekSource.Stop();
+            efekSource.PlayOneShot(klip);
+        }
+
+        private void HentikanAudio()
+        {
+            if (musikSource != null) musikSource.Stop();
+            if (efekSource != null) efekSource.Stop();
+        }
 
         [Header("Tampilan")]
         [SerializeField] private TMP_FontAsset font;
@@ -68,12 +115,15 @@ namespace Kiniko.Gameplay
         private readonly Image[] partikel = new Image[JumlahPartikel];
         private readonly List<UnityEngine.Object> asetRuntime = new List<UnityEngine.Object>();
 
-        private RectTransform root, areaPilihan, areaNyawa;
-        private TMP_Text pertanyaan, progres, timer, feedback, hasilTeks;
-        private Image gambarSoal, cursor;
-        private GameObject hasilPanel;
-        private Image[] hati;
-        private Sprite spriteBulat, spriteBubble, spriteHati, spriteKartu;
+        // UI header digunakan bersama dengan Move and Jump.
+        private const float BatasBawahHeader = .78f;
+        private GameHeaderUI gameHeader;
+        private RectTransform root, areaPilihan;
+        private TMP_Text feedback, hasilTeks;
+        private Image cursor;
+        private GameObject hasilPanel, pausePanel;
+        private bool dijeda;
+        private Sprite spriteBulat, spriteBubble, spriteKartu;
         private BubbleGrabQuestion[] daftar;
         private enum Status { BelumMulai, Bermain, Feedback, Selesai }
         private Status status = Status.BelumMulai;
@@ -199,13 +249,22 @@ namespace Kiniko.Gameplay
 
         private void OnDisable()
         {
+            HentikanAudio();
             StopAllCoroutines();
             status = Status.BelumMulai;
+            dijeda = false;
+            if (pausePanel != null) pausePanel.SetActive(false);
             ResetGenggam();
         }
 
         private void OnDestroy()
         {
+            // GameHeaderUI memiliki sprite dan texture runtime sendiri.
+            gameHeader?.Dispose();
+            gameHeader = null;
+            if (musikSource != null) Destroy(musikSource);
+            if (efekSource != null) Destroy(efekSource);
+
             // Hanya hapus texture/sprite buatan runtime, bukan asset Inspector.
             for (int i = asetRuntime.Count - 1; i >= 0; i--)
                 if (asetRuntime[i] != null) Destroy(asetRuntime[i]);
@@ -214,7 +273,12 @@ namespace Kiniko.Gameplay
         public void MulaiDemo()
         {
             if (root == null) return;
+            HentikanAudio();
             StopAllCoroutines();
+            dijeda = false;
+            pausePanel.SetActive(false);
+            hasilPanel.SetActive(false);
+            gameHeader.Tampilkan(true);
             SembunyikanPartikel();
             // Titik integrasi data soal dari API kelak.
             daftar = BubbleGrabDemoQuestions.BuatSoal();
@@ -222,7 +286,9 @@ namespace Kiniko.Gameplay
             if (daftar == null || daftar.Length == 0)
             {
                 status = Status.Selesai;
-                pertanyaan.text = "Belum ada soal.";
+                gameHeader.TampilkanSoal("Belum ada soal.", null, 0, 0);
+                gameHeader.SetTimer(0f);
+                gameHeader.SetNyawa(0);
                 areaPilihan.gameObject.SetActive(false);
                 return;
             }
@@ -239,21 +305,23 @@ namespace Kiniko.Gameplay
             nomor = benar = salah = waktuHabis = dijawab = 0;
             nyawa = Mathf.Clamp(nyawaAwal, 1, 5);
             PerbaruiHati();
-            hasilPanel.SetActive(false);
             areaPilihan.gameObject.SetActive(true);
             TampilkanSoal();
+
+            // Mulai musik hanya setelah gameplay dan soal siap.
+            // Main Lagi mengulang musik dari awal.
+            if (musikSource != null && musikSource.clip != null)
+                musikSource.Play();
         }
 
         private void TampilkanSoal()
         {
             BubbleGrabQuestion q = daftar[nomor];
-            pertanyaan.text = q.Pertanyaan;
-            progres.text = $"Soal {nomor + 1}/{daftar.Length}";
+            gameHeader.TampilkanSoal(q.Pertanyaan, q.Gambar,
+                nomor + 1, daftar.Length);
             feedback.text = "";
             feedback.color = Tinta;
             feedback.transform.parent.gameObject.SetActive(false);
-            gambarSoal.sprite = q.Gambar;
-            gambarSoal.gameObject.SetActive(q.Gambar != null);
             sisaWaktu = Mathf.Max(1f, waktuPerSoal);
             PerbaruiTimer();
 
@@ -290,7 +358,7 @@ namespace Kiniko.Gameplay
 
         private void Update()
         {
-            if (status != Status.Bermain) return;
+            if (status != Status.Bermain || dijeda) return;
 
             float dt = Time.unscaledDeltaTime;
             sisaWaktu = Mathf.Max(0, sisaWaktu - dt);
@@ -416,16 +484,12 @@ namespace Kiniko.Gameplay
 
         private void PerbaruiTimer()
         {
-            int detik = Mathf.CeilToInt(sisaWaktu);
-            timer.text = $"{detik / 60:00}:{detik % 60:00}";
-            timer.color = detik <= 10 ? Salah : Tinta;
+            gameHeader.SetTimer(sisaWaktu);
         }
 
         private void PerbaruiHati()
         {
-            for (int i = 0; i < hati.Length; i++)
-                hati[i].color = i < nyawa ? new Color32(235, 79, 108, 255)
-                    : new Color32(183, 189, 199, 180);
+            gameHeader.SetNyawa(nyawa);
         }
 
         private Vector2 TanganKeScreen(HandFrame frame)
@@ -532,13 +596,14 @@ namespace Kiniko.Gameplay
         // Input mouse untuk pengujian dan input hand tracking memakai jalur yang sama.
         public void PilihBubble(int indeks)
         {
-            if (status != Status.Bermain || indeks < 0 || indeks >= JumlahBubble ||
+            if (dijeda || status != Status.Bermain || indeks < 0 || indeks >= JumlahBubble ||
                 !bubbleTerlihat[indeks] || !bubbles[indeks].gameObject.activeInHierarchy)
                 return;
 
             status = Status.Feedback;
             BubbleGrabQuestion q = daftar[nomor];
             bool betul = urutanJawaban[indeks] == q.IndeksBenar;
+            PutarEfekJawaban(betul);
             dijawab++;
             if (betul) benar++;
             else { salah++; nyawa = Mathf.Max(0, nyawa - 1); }
@@ -601,6 +666,12 @@ namespace Kiniko.Gameplay
                 float waktupop = 0f;
                 while (waktupop < pop)
                 {
+                    if (dijeda)
+                    {
+                        yield return null;
+                        continue;
+                    }
+
                     float t = Mathf.Clamp01(waktupop / pop);
                     rt.localScale = Vector3.one * (1f + t * 0.40f);
                     kelompokBubble[indeks].alpha = Mathf.Clamp01(1f - t * 2.6f);
@@ -623,7 +694,14 @@ namespace Kiniko.Gameplay
                 SembunyikanPartikel();
             }
 
-            yield return new WaitForSecondsRealtime(Mathf.Max(0, durasiFeedback - (indeks >= 0 ? pop : 0)));
+            // Hitung durasi feedback hanya saat permainan tidak dijeda.
+            float sisaFeedback = Mathf.Max(0, durasiFeedback - (indeks >= 0 ? pop : 0));
+            while (sisaFeedback > 0f || dijeda)
+            {
+                yield return null;
+                if (!dijeda) sisaFeedback -= Time.unscaledDeltaTime;
+            }
+
             if (nyawa <= 0 || nomor + 1 >= daftar.Length)
                 TampilkanHasil();
             else
@@ -641,18 +719,16 @@ namespace Kiniko.Gameplay
         private void TampilkanHasil()
         {
             status = Status.Selesai;
+            // Musik berhenti; efek jawaban terakhir boleh selesai diputar.
+            if (musikSource != null) musikSource.Stop();
             areaPilihan.gameObject.SetActive(false);
             cursor.gameObject.SetActive(false);
-            gambarSoal.gameObject.SetActive(false);
             feedback.transform.parent.gameObject.SetActive(false);
-            pertanyaan.text = nyawa <= 0 ? "Nyawa habis!" : "Permainan selesai!";
-            timer.text = "00:00";
-            timer.color = Tinta;
-            // Correct answers / all questions, expressed as a score out of 100.
-            int skor = daftar != null && daftar.Length > 0
-                ? Mathf.Clamp(Mathf.RoundToInt(100f * benar / daftar.Length), 0, 100)
-                : 0;
-            hasilTeks.text = $"{skor}<color=#829BB0> / 100</color>";
+            gameHeader.TampilkanSoal(nyawa <= 0 ? "Nyawa habis!" : "Permainan selesai!",
+                null, nomor + 1, daftar.Length);
+            gameHeader.SetTimer(0f);
+            int totalSoal = daftar != null ? daftar.Length : 0;
+            hasilTeks.text = $"Jawaban benar : {benar}/{totalSoal}";
 
             hasilPanel.transform.SetAsLastSibling();
             hasilPanel.SetActive(true);
@@ -665,7 +741,6 @@ namespace Kiniko.Gameplay
             spriteKartu = BuatSpriteKartu();
             spriteBulat = BuatSpriteBulat(false);
             spriteBubble = bubbleSprite != null ? bubbleSprite : BuatSpriteBulat(true);
-            spriteHati = BuatSpriteHati();
 
             BubbleGrabModelVisual modelVisual =
                 gameObject.AddComponent<BubbleGrabModelVisual>();
@@ -673,7 +748,8 @@ namespace Kiniko.Gameplay
             bool adaModel = modelVisual.SiapkanModel(ModelBubble);
 
             // Empat bubble di area kamera, HUD selalu di atas.
-            areaPilihan = RectUI("AreaBubble", root, new Vector2(0, 0.01f), new Vector2(1, 0.79f));
+            areaPilihan = RectUI("AreaBubble", root, new Vector2(0, 0.01f),
+                new Vector2(1, BatasBawahHeader));
             areaPilihan.gameObject.AddComponent<RectMask2D>();
 
             for (int i = 0; i < JumlahBubble; i++)
@@ -697,7 +773,16 @@ namespace Kiniko.Gameplay
                     modelVisual.Pasang(img, btn);
                 }
                 teksBubble[i] = Teks("Jawaban", img.transform,
-                    new Vector2(.06f, .15f), new Vector2(.94f, .85f), 52, Color.white);
+                    new Vector2(.06f, .15f),
+                    new Vector2(.94f, .85f), 52, Color.white);
+
+                if (FontJawaban != null)
+                {
+                    teksBubble[i].font = FontJawaban;
+                    teksBubble[i].fontSharedMaterial = FontJawaban.material;
+                    teksBubble[i].fontStyle = FontStyles.Normal;
+                    teksBubble[i].color = Color.white;
+                }
             }
 
             for (int i = 0; i < JumlahPartikel; i++)
@@ -707,36 +792,9 @@ namespace Kiniko.Gameplay
                 partikel[i].gameObject.SetActive(false);
             }
 
-            // HUD di bagian atas: lima hati, kartu soal, progres dan timer.
-            areaNyawa = RectUI("Nyawa", root, new Vector2(.023f, .88f), new Vector2(.225f, .97f));
-            hati = new Image[Mathf.Clamp(nyawaAwal, 1, 5)];
-            for (int i = 0; i < hati.Length; i++)
-            {
-                hati[i] = Gambar($"Hati{i + 1}", areaNyawa,
-                    new Vector2(i / (float)hati.Length + .01f, .08f),
-                    new Vector2((i + 1) / (float)hati.Length - .01f, .92f),
-                    Salah, spriteHati);
-                hati[i].preserveAspect = true;
-            }
-
-            Image panelSoal = Kartu("KartuSoal", root,
-                new Vector2(.24f, .80f), new Vector2(.77f, .935f), Putih);
-            pertanyaan = Teks("Pertanyaan", panelSoal.transform,
-                new Vector2(.04f, .08f), new Vector2(.96f, .92f), 61, Tinta);
-
-            Image panelProgres = Kartu("KartuProgres", root,
-                new Vector2(.42f, .916f), new Vector2(.59f, .977f), Biru);
-            progres = Teks("Progres", panelProgres.transform,
-                new Vector2(.04f, .04f), new Vector2(.96f, .96f), 38, Color.white);
-
-            Image jam = Kartu("KartuTimer", root,
-                new Vector2(.795f, .86f), new Vector2(.98f, .968f), Putih);
-            timer = Teks("Timer", jam.transform,
-                new Vector2(.06f, .04f), new Vector2(.94f, .96f), 52, Tinta);
-
-            gambarSoal = Gambar("GambarSoal", root,
-                new Vector2(.44f, .66f), new Vector2(.56f, .79f), Color.white);
-            gambarSoal.preserveAspect = true;
+            // Gunakan komponen header bersama, bukan membuat HUD kedua.
+            gameHeader = new GameHeaderUI(root, font,
+                Mathf.Clamp(nyawaAwal, 1, 5), BukaPause, BatasBawahHeader);
 
             Image papan = Kartu("FeedbackPanel", root,
                 new Vector2(.22f, .035f), new Vector2(.78f, .145f), Putih);
@@ -778,7 +836,7 @@ namespace Kiniko.Gameplay
                 new Vector2(.04f, .08f), new Vector2(.96f, .92f),
                 84, warnaJudul);
             hasilTeks.richText = true;
-            hasilTeks.text = "0 / 100";
+            hasilTeks.text = "Jawaban benar : 0/0";
 
             // Tombol di kiri kembali ke pemilihan mode, di kanan mengulang demo.
             BuatTombol(hasil.transform, "Kembali ke Menu",
@@ -789,10 +847,68 @@ namespace Kiniko.Gameplay
                 Biru, MulaiDemo);
 
             hasilPanel.SetActive(false);
+
+            BuatPausePanel();
+        }
+
+        // Tombol pause berasal dari GameHeaderUI. Gunakan jeda lokal agar
+        // kamera dan MediaPipe tetap berjalan tanpa mengubah Time.timeScale.
+        private void BuatPausePanel()
+        {
+            Image overlay = Gambar("PausePanel", root, Vector2.zero, Vector2.one,
+                new Color32(12, 26, 46, 115));
+            overlay.raycastTarget = true;
+            pausePanel = overlay.gameObject;
+
+            Image kartu = Kartu("KartuPause", overlay.transform,
+                new Vector2(.23f, .28f), new Vector2(.77f, .72f), Color.white);
+            kartu.raycastTarget = true;
+
+            Teks("JudulPause", kartu.transform, new Vector2(.08f, .60f),
+                new Vector2(.92f, .90f), 64, Biru).text = "Permainan Dijeda";
+
+            BuatTombol(kartu.transform, "Kembali ke Menu",
+                new Vector2(.06f, .14f), new Vector2(.48f, .44f),
+                Biru, KembaliMenu, true);
+            BuatTombol(kartu.transform, "Lanjutkan",
+                new Vector2(.52f, .14f), new Vector2(.94f, .44f),
+                Biru, Lanjutkan);
+
+            pausePanel.SetActive(false);
+        }
+
+        private void BukaPause()
+        {
+            if (dijeda || (status != Status.Bermain && status != Status.Feedback))
+                return;
+
+            dijeda = true;
+            if (musikSource != null) musikSource.Pause();
+            if (efekSource != null) efekSource.Pause();
+            ResetGenggam();
+            cursor.gameObject.SetActive(false);
+
+            pausePanel.transform.SetAsLastSibling();
+            pausePanel.SetActive(true);
+        }
+
+        private void Lanjutkan()
+        {
+            if (!dijeda) return;
+
+            // Pemain harus membuka tangan lagi setelah resume, agar tidak
+            // memilih jawaban tanpa sengaja dari frame saat pause.
+            ResetGenggam();
+            lock (handLock) frameTerakhir = handTerbaru.sequence;
+            pausePanel.SetActive(false);
+            dijeda = false;
+            if (musikSource != null) musikSource.UnPause();
+            if (efekSource != null) efekSource.UnPause();
         }
 
         private void KembaliMenu()
         {
+            HentikanAudio();
             // Pertahankan navigasi MainMenu yang sudah ada di KINIKO.
             Kiniko.UI.MainMenuController.ReturnToModeSelect();
         }
@@ -905,23 +1021,6 @@ namespace Kiniko.Gameplay
                         v = Mathf.Clamp01(.77f + .13f * (p.y + 1f) * .5f + .21f * ring + .28f * kilau);
                     }
                     tex.SetPixel(x, y, new Color(v, v, v, a));
-                }
-            return JadiSprite(tex, n);
-        }
-
-        private Sprite BuatSpriteHati()
-        {
-            const int n = 96;
-            Texture2D tex = Tekstur(n);
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float px = ((x + .5f) / n * 2 - 1) * 1.22f;
-                    float py = ((y + .5f) / n * 2 - 1) * 1.25f + .16f;
-                    float v = px * px + py * py - 1;
-                    float f = v * v * v - px * px * py * py * py;
-                    float a = Mathf.Clamp01(.5f - f * 35f);
-                    tex.SetPixel(x, y, new Color(1, 1, 1, a));
                 }
             return JadiSprite(tex, n);
         }
