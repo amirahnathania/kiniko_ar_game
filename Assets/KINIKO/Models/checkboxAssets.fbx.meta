@@ -3,7 +3,17 @@ guid: 284031704769c0b4fbb2c9291b2aa575
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: KotakCek_Frame
+    second: {fileID: 2100000, guid: 1b224de7308f6c744b90d35a11696336, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: KotakCek_Panel
+    second: {fileID: 2100000, guid: c9fe252b33066724286eaf32784d4791, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
