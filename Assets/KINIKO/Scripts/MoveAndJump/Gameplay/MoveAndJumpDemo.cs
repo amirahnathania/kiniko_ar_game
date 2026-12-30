@@ -4,7 +4,6 @@ using UnityEngine.SceneManagement;
 
 namespace Kiniko.Gameplay
 {
-    // Pengendali permainan. UI terpisah; sumber soal demo dapat diganti dengan API.
     public class MoveAndJumpDemo : MonoBehaviour
     {
         [Header("Referensi")]
@@ -28,6 +27,11 @@ namespace Kiniko.Gameplay
         [SerializeField] private AudioClip musikLatar;
         [SerializeField, Range(0f, 1f)] private float volumeMusik = 0.15f;
         private AudioSource pemutarMusik;
+
+        [Header("Suara Countdown")]
+        [SerializeField] private AudioClip suaraCountdown;
+        [SerializeField, Range(0f, 1f)] private float volumeCountdown = 0.8f;
+        private AudioSource pemutarCountdown;
 
         [Header("Suara Lompat")]
         [SerializeField] private AudioClip suaraLompat;
@@ -220,6 +224,7 @@ namespace Kiniko.Gameplay
             lanjutCountdown = false;
             sisaTahap = 3f;
             state = State.Countdown;
+            BunyikanCountdown();
         }
 
         // Bunyi hanya untuk lompatan sungguhan: kedua kaki dan kepala naik,
@@ -278,6 +283,24 @@ namespace Kiniko.Gameplay
                 lantaiKanan = Mathf.Lerp(lantaiKanan, pose.kananY, 0.15f);
                 lantaiKepala = Mathf.Lerp(lantaiKepala, pose.crownY, 0.15f);
             }
+        }
+
+        private void BunyikanCountdown()
+        {
+            if (suaraCountdown == null) return;
+
+            if (pemutarCountdown == null)
+            {
+                pemutarCountdown = gameObject.AddComponent<AudioSource>();
+                pemutarCountdown.playOnAwake = false;
+                pemutarCountdown.spatialBlend = 0f;
+                pemutarCountdown.loop = false;
+            }
+
+            pemutarCountdown.Stop();
+            pemutarCountdown.clip = suaraCountdown;
+            pemutarCountdown.volume = volumeCountdown;
+            pemutarCountdown.Play();
         }
 
         private void BunyikanLompat()
@@ -587,6 +610,7 @@ namespace Kiniko.Gameplay
             lanjutCountdown = true;
             sisaTahap = 3f;
             state = State.Countdown;
+            BunyikanCountdown();
         }
 
         private void UlangiPermainan()

@@ -865,7 +865,9 @@ MonoBehaviour:
   minimalKakiTerangkat: 0.025
   toleransiKotak: 0.02
   musikLatar: {fileID: 8300000, guid: 38e75c804657f784294e6da7c7b13191, type: 3}
-  volumeMusik: 0.65
+  volumeMusik: 0.8
+  suaraCountdown: {fileID: 8300000, guid: 028465c15668d2742830151b2e38cb3f, type: 3}
+  volumeCountdown: 1
   suaraLompat: {fileID: 8300000, guid: 3c0439d25b60eb14cbfd14833876e9b2, type: 3}
   ambangLompat: 0.025
   volumeLompat: 0.25
