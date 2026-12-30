@@ -15,15 +15,14 @@ public class BubbleGrabCalibration : MonoBehaviour
     [SerializeField]
     private TMP_Text calibrationStatus;
 
-    [SerializeField]
-    private Button startButton;
+    [Header("Tombol Kalibrasi Reusable")]
+    [SerializeField] private TMP_FontAsset fontTombol;
+    [SerializeField] private Sprite backgroundTombol;
+    [SerializeField] private Color warnaBiru = new Color32(23, 121, 189, 255);
 
-    [Header("Button Text Colors")]
-    [SerializeField]
-    private Color disabledTextColor = new Color32(23, 101, 154, 255);
-
-    [SerializeField]
-    private Color enabledTextColor = Color.white;
+    [Header("Tombol Lama (Opsional)")]
+    [SerializeField] private Button startButton;
+    [SerializeField] private Button cancelButton;
 
     [Header("Calibration Settings")]
     [SerializeField, Min(0.1f)]
@@ -40,6 +39,10 @@ public class BubbleGrabCalibration : MonoBehaviour
     [SerializeField] private AudioClip backgroundMusic;
     [SerializeField] private AudioClip correctAnswerSound;
     [SerializeField] private AudioClip wrongAnswerSound;
+    [SerializeField] private AudioClip calibrationSuccessSound;
+
+    private AudioSource calibrationAudioSource;
+    private bool suaraKalibrasiSudahDiputar;
 
     [Header("Font Opsi Jawaban")]
     [SerializeField] private TMP_FontAsset fontJawaban;
@@ -67,14 +70,54 @@ public class BubbleGrabCalibration : MonoBehaviour
     private Material materialCountdown;
 
     private double enabledAt;
-    private TMP_Text startButtonText;
+    private CalibrationButtonUI tombolUI;
+    private RectTransform areaTombol;
 
     public bool IsCalibrated { get; private set; }
+
+    private void Awake()
+    {
+        // Sembunyikan tombol lama agar tidak muncul dua kali.
+        // Referensi Start Button yang sudah ada di scene tetap digunakan.
+        if (startButton == null)
+            startButton = transform.Find("StartButton")?.GetComponent<Button>();
+
+        if (cancelButton == null)
+            cancelButton = transform.Find("CancelButton")?.GetComponent<Button>();
+
+        if (startButton != null && startButton.gameObject != gameObject)
+            startButton.gameObject.SetActive(false);
+
+        if (cancelButton != null && cancelButton.gameObject != gameObject)
+            cancelButton.gameObject.SetActive(false);
+
+        // Wadah penuh CalibrationPanel: posisi tombol mengikuti komponen bersama.
+        // Wadah dapat ditampilkan lagi tanpa membuat ulang tombol saat kalibrasi ulang.
+        areaTombol = BuatRect("AreaTombolKalibrasi", transform,
+            Vector2.zero, Vector2.one);
+
+        tombolUI = new CalibrationButtonUI(
+            areaTombol,
+            fontTombol != null ? fontTombol : fontCountdown,
+            backgroundTombol,
+            warnaBiru,
+            CancelCalibration,
+            StartGame
+        );
+
+        tombolUI.PerbaruiTombol(false);
+        calibrationAudioSource = gameObject.AddComponent<AudioSource>();
+        calibrationAudioSource.playOnAwake = false;
+        calibrationAudioSource.loop = false;
+        calibrationAudioSource.spatialBlend = 0f;
+        calibrationAudioSource.volume = 1f;
+    }
 
     private void OnEnable()
     {
         enabledAt = Time.realtimeSinceStartupAsDouble;
         sedangCountdown = false;
+        suaraKalibrasiSudahDiputar = false;
 
         headerKalibrasi = GetComponent<CalibrationHeaderUI>();
         if (headerCountdown == null)
@@ -88,20 +131,13 @@ public class BubbleGrabCalibration : MonoBehaviour
 
         IsCalibrated = false;
 
-        // Mengambil komponen tulisan pada tombol Mulai Bermain
-        if (startButton != null)
-        {
-            startButtonText =
-                startButton.GetComponentInChildren<TMP_Text>(true);
-
-            // Menghubungkan tombol Mulai Bermain secara otomatis.
-            startButton.onClick.RemoveListener(StartGame);
-            startButton.onClick.AddListener(StartGame);
-        }
+        if (areaTombol != null)
+            areaTombol.gameObject.SetActive(true);
 
         UpdateButton();
 
         SetStatus("Angkat salah satu tangan.");
+        
     }
 
     private void OnDisable()
@@ -110,10 +146,8 @@ public class BubbleGrabCalibration : MonoBehaviour
         sedangCountdown = false;
         BersihkanCountdown();
 
-        if (startButton != null)
-        {
-            startButton.onClick.RemoveListener(StartGame);
-        }
+        if (areaTombol != null)
+            areaTombol.gameObject.SetActive(false);
     }
 
     private void Update()
@@ -123,6 +157,8 @@ public class BubbleGrabCalibration : MonoBehaviour
         if (handTracker == null)
         {
             IsCalibrated = false;
+
+            suaraKalibrasiSudahDiputar = false;
 
             SetStatus("Hand tracker belum terhubung.");
 
@@ -138,6 +174,7 @@ public class BubbleGrabCalibration : MonoBehaviour
         if (!hasTracking || detectedHands == 0)
         {
             IsCalibrated = false;
+            suaraKalibrasiSudahDiputar = false;
 
             SetStatus("Angkat salah satu tangan.");
         }
@@ -154,9 +191,18 @@ public class BubbleGrabCalibration : MonoBehaviour
             if (IsCalibrated)
             {
                 SetStatus("Kalibrasi berhasil!");
+
+                if (!suaraKalibrasiSudahDiputar &&
+                    calibrationSuccessSound != null &&
+                    calibrationAudioSource != null)
+                {
+                    calibrationAudioSource.PlayOneShot(calibrationSuccessSound);
+                    suaraKalibrasiSudahDiputar = true;
+                }
             }
             else
             {
+                suaraKalibrasiSudahDiputar = false;
                 SetStatus("Tahan posisi tangan...");
             }
         }
@@ -175,34 +221,16 @@ public class BubbleGrabCalibration : MonoBehaviour
 
     private void UpdateButton()
     {
-        if (startButton == null)
-            return;
-
-        // Mengatur apakah tombol dapat ditekan
-        bool dapatMulai = IsCalibrated && !sedangCountdown;
-
-        if (startButton.interactable != dapatMulai)
-        {
-            startButton.interactable = dapatMulai;
-        }
-
-        // Mengatur warna tulisan berdasarkan status kalibrasi
-        if (startButtonText != null)
-        {
-            Color targetColor = dapatMulai
-                ? enabledTextColor
-                : disabledTextColor;
-
-            if (startButtonText.color != targetColor)
-            {
-                startButtonText.color = targetColor;
-            }
-        }
+        // Warna dan status tombol dikelola komponen yang sama dengan Move and Jump.
+        tombolUI?.PerbaruiTombol(IsCalibrated && !sedangCountdown);
     }
 
     // Tombol Batal: kembali langsung ke menu pemilihan permainan.
     public void CancelCalibration()
     {
+        if (!isActiveAndEnabled || sedangCountdown)
+            return;
+
         Kiniko.UI.MainMenuController.ReturnToModeSelect();
     }
 
@@ -281,6 +309,10 @@ public class BubbleGrabCalibration : MonoBehaviour
         // Cegah tombol ditekan dua kali selama countdown.
         sedangCountdown = true;
         UpdateButton();
+
+        if (areaTombol != null)
+            areaTombol.gameObject.SetActive(false);
+
         StartCoroutine(JalankanCountdown());
     }
 
@@ -315,6 +347,9 @@ public class BubbleGrabCalibration : MonoBehaviour
                 headerKalibrasi.AturMode(CalibrationHeaderUI.ModeKalibrasi.BubbleGrab);
                 headerKalibrasi.Tampilkan();
             }
+            if (areaTombol != null)
+                areaTombol.gameObject.SetActive(true);
+
             UpdateButton();
             Debug.LogError("[KINIKO] GameplayPanel tidak ditemukan setelah countdown.", this);
             yield break;

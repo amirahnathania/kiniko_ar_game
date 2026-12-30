@@ -65,9 +65,11 @@ namespace Kiniko.Gameplay
         [SerializeField] private Sprite bubbleSprite;
         [SerializeField] private RectTransform areaKamera;
 
+        // REQ-68 dan REQ-72: nilai tetap sesuai SRS KINIKO.
+        private const float waktuPerSoal = 60f;
+        private const int nyawaAwal = 5;
+
         [Header("Aturan permainan")]
-        [SerializeField, Min(1f)] private float waktuPerSoal = 60f;
-        [SerializeField, Range(1, 5)] private int nyawaAwal = 5;
         [SerializeField, Min(2f)] private float durasiTurun = 5f;
         [SerializeField, Min(0.1f)] private float jedaAntarBubbleMin = 1.2f;
         [SerializeField, Min(0.1f)] private float jedaAntarBubbleMax = 2.4f;
@@ -77,7 +79,7 @@ namespace Kiniko.Gameplay
         [SerializeField] private bool acakJawaban = false;
 
         [Header("Input dan kalibrasi posisi tangan")]
-        [SerializeField] private bool ujiKlikMouse = true;
+        private const bool ujiKlikMouse = false;
         [SerializeField] private bool gunakanTrackingTangan = true;
         [SerializeField] private bool balikX = false;
         [SerializeField] private bool balikY = false;
@@ -106,6 +108,8 @@ namespace Kiniko.Gameplay
         private readonly float[] lane = { 0.24f, 0.40f, 0.60f, 0.76f };
         private readonly float[] umurBubble = new float[JumlahBubble];
         private readonly bool[] bubbleTerlihat = new bool[JumlahBubble];
+        // Bubble yang sudah dipilih salah tidak boleh respawn pada soal ini.
+        private readonly bool[] bubbleDihapus = new bool[JumlahBubble];
         private readonly int[] urutanJawaban = new int[JumlahBubble];
         private readonly int[] urutanMuncul = new int[JumlahBubble];
         private readonly Button[] bubbles = new Button[JumlahBubble];
@@ -123,6 +127,8 @@ namespace Kiniko.Gameplay
         private Image cursor;
         private GameObject hasilPanel, pausePanel;
         private bool dijeda;
+        // Timer tetap berjalan selama feedback jawaban salah yang dapat diulang.
+        private bool menungguPercobaanUlang;
         private Sprite spriteBulat, spriteBubble, spriteKartu;
         private BubbleGrabQuestion[] daftar;
         private enum Status { BelumMulai, Bermain, Feedback, Selesai }
@@ -253,6 +259,7 @@ namespace Kiniko.Gameplay
             StopAllCoroutines();
             status = Status.BelumMulai;
             dijeda = false;
+            menungguPercobaanUlang = false;
             if (pausePanel != null) pausePanel.SetActive(false);
             ResetGenggam();
         }
@@ -276,6 +283,7 @@ namespace Kiniko.Gameplay
             HentikanAudio();
             StopAllCoroutines();
             dijeda = false;
+            menungguPercobaanUlang = false;
             pausePanel.SetActive(false);
             hasilPanel.SetActive(false);
             gameHeader.Tampilkan(true);
@@ -303,7 +311,7 @@ namespace Kiniko.Gameplay
                 }
 
             nomor = benar = salah = waktuHabis = dijawab = 0;
-            nyawa = Mathf.Clamp(nyawaAwal, 1, 5);
+            nyawa = nyawaAwal;
             PerbaruiHati();
             areaPilihan.gameObject.SetActive(true);
             TampilkanSoal();
@@ -322,7 +330,8 @@ namespace Kiniko.Gameplay
             feedback.text = "";
             feedback.color = Tinta;
             feedback.transform.parent.gameObject.SetActive(false);
-            sisaWaktu = Mathf.Max(1f, waktuPerSoal);
+            menungguPercobaanUlang = false;
+            sisaWaktu = waktuPerSoal;
             PerbaruiTimer();
 
             for (int i = 0; i < JumlahBubble; i++) urutanJawaban[i] = i;
@@ -347,6 +356,7 @@ namespace Kiniko.Gameplay
 
                 // Semua posisi awal berasal dari jadwal kemunculan acak.
                 // Bubble menunggu giliran di atas, bukan langsung berada di tengah.
+                bubbleDihapus[i] = false;
                 bubbleTerlihat[i] = false;
                 bubbles[i].gameObject.SetActive(false);
                 bubbles[i].interactable = ujiKlikMouse;
@@ -358,18 +368,29 @@ namespace Kiniko.Gameplay
 
         private void Update()
         {
-            if (status != Status.Bermain || dijeda) return;
+            if (dijeda) return;
 
+            bool feedbackUlang = status == Status.Feedback && menungguPercobaanUlang;
+            if (status != Status.Bermain && !feedbackUlang) return;
+
+            // REQ-72: timer tidak berhenti selama feedback jawaban salah.
             float dt = Time.unscaledDeltaTime;
             sisaWaktu = Mathf.Max(0, sisaWaktu - dt);
             PerbaruiTimer();
             if (sisaWaktu <= 0)
             {
-                JawabanHabis();
+                // Jika efek bubble salah masih berjalan, coroutine itu sendiri
+                // menangani timeout setelah pop selesai. Jangan mulai dua coroutine.
+                if (!feedbackUlang) JawabanHabis();
                 return;
             }
 
             LayoutBubble(dt);
+
+            // Bubble lain tetap bergerak selama feedback, tetapi input dikunci
+            // sebentar supaya satu genggaman tidak tercatat sebagai dua jawaban.
+            if (feedbackUlang) return;
+
             if (gunakanTrackingTangan) UpdateTangan();
             else cursor.gameObject.SetActive(false);
         }
@@ -439,6 +460,10 @@ namespace Kiniko.Gameplay
             float tinggi = lebar;
             for (int i = 0; i < JumlahBubble; i++)
             {
+                // Jangan respawn bubble yang sudah salah dipilih.
+                // Efek pecah pada bubble tersebut dikendalikan coroutine.
+                if (bubbleDihapus[i]) continue;
+
                 float umurSebelum = umurBubble[i];
                 float umurBerikut = umurSebelum + dt;
 
@@ -533,7 +558,7 @@ namespace Kiniko.Gameplay
             {
                 cursor.gameObject.SetActive(true);
                 cursor.rectTransform.anchoredPosition = pos;
-                cursor.color = frame.jariMenekuk >= 3 ? Benar : Color.white;
+                cursor.color = new Color32(22, 120, 191, 255);
             }
             else cursor.gameObject.SetActive(false);
 
@@ -576,7 +601,8 @@ namespace Kiniko.Gameplay
             float terdekat = float.MaxValue;
             for (int i = 0; i < JumlahBubble; i++)
             {
-                if (!bubbleTerlihat[i] || !bubbles[i].gameObject.activeInHierarchy) continue;
+                if (bubbleDihapus[i] || !bubbleTerlihat[i] ||
+                    !bubbles[i].gameObject.activeInHierarchy) continue;
                 RectTransform rt = gambarBubble[i].rectTransform;
                 if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, posScreen, cam, out Vector2 p))
                     continue;
@@ -596,7 +622,8 @@ namespace Kiniko.Gameplay
         // Input mouse untuk pengujian dan input hand tracking memakai jalur yang sama.
         public void PilihBubble(int indeks)
         {
-            if (dijeda || status != Status.Bermain || indeks < 0 || indeks >= JumlahBubble ||
+            if (dijeda || status != Status.Bermain || sisaWaktu <= 0f ||
+                indeks < 0 || indeks >= JumlahBubble || bubbleDihapus[indeks] ||
                 !bubbleTerlihat[indeks] || !bubbles[indeks].gameObject.activeInHierarchy)
                 return;
 
@@ -604,35 +631,70 @@ namespace Kiniko.Gameplay
             BubbleGrabQuestion q = daftar[nomor];
             bool betul = urutanJawaban[indeks] == q.IndeksBenar;
             PutarEfekJawaban(betul);
-            dijawab++;
-            if (betul) benar++;
-            else { salah++; nyawa = Mathf.Max(0, nyawa - 1); }
+
+            if (betul)
+            {
+                benar++;
+                dijawab++; // Satu pertanyaan selesai, bukan satu percobaan.
+            }
+            else
+            {
+                salah++;
+                nyawa = Mathf.Max(0, nyawa - 1);
+                if (nyawa <= 0) dijawab++;
+            }
+
+            menungguPercobaanUlang = !betul && nyawa > 0;
+            bubbleDihapus[indeks] = true;
+            bubbleTerlihat[indeks] = false;
 
             PerbaruiHati();
             ResetGenggam();
             cursor.gameObject.SetActive(false);
+
+            // REQ-88: jangan tampilkan jawaban benar saat siswa salah.
             SetFeedback(betul ? "Hebat! Jawaban benar!"
-                : $"Belum tepat. Jawabannya: {q.Jawaban[q.IndeksBenar]}", betul);
+                : (nyawa > 0 ? "Belum tepat. Coba lagi!" : "Belum tepat. Nyawa habis!"),
+                betul);
+
             for (int i = 0; i < JumlahBubble; i++)
             {
                 bubbles[i].interactable = false;
                 gambarBubble[i].raycastTarget = false;
-                if (i != indeks) bubbles[i].gameObject.SetActive(false);
+                // Pada percobaan ulang, pilihan lain tetap tersedia.
+                if (!menungguPercobaanUlang && i != indeks)
+                    bubbles[i].gameObject.SetActive(false);
             }
+
             StartCoroutine(PecahDanLanjut(indeks, betul));
         }
 
         private void JawabanHabis()
         {
+            // Timeout hanya dapat diproses sekali, baik saat bermain maupun
+            // saat feedback percobaan ulang mencapai nol.
+            if (status != Status.Bermain &&
+                !(status == Status.Feedback && menungguPercobaanUlang))
+                return;
+
             status = Status.Feedback;
+            menungguPercobaanUlang = false;
+            sisaWaktu = 0f;
+            PerbaruiTimer();
             waktuHabis++;
             dijawab++;
             nyawa = Mathf.Max(0, nyawa - 1);
             PerbaruiHati();
             ResetGenggam();
             cursor.gameObject.SetActive(false);
-            for (int i = 0; i < JumlahBubble; i++) bubbles[i].gameObject.SetActive(false);
-            SetFeedback($"Waktu habis! Jawabannya: {daftar[nomor].Jawaban[daftar[nomor].IndeksBenar]}", false);
+            for (int i = 0; i < JumlahBubble; i++)
+            {
+                bubbleTerlihat[i] = false;
+                bubbles[i].interactable = false;
+                gambarBubble[i].raycastTarget = false;
+                bubbles[i].gameObject.SetActive(false);
+            }
+            SetFeedback("Waktu habis!", false);
             StartCoroutine(PecahDanLanjut(-1, false));
         }
 
@@ -696,12 +758,25 @@ namespace Kiniko.Gameplay
 
             // Hitung durasi feedback hanya saat permainan tidak dijeda.
             float sisaFeedback = Mathf.Max(0, durasiFeedback - (indeks >= 0 ? pop : 0));
-            while (sisaFeedback > 0f || dijeda)
+            while (dijeda || (sisaFeedback > 0f &&
+                (!menungguPercobaanUlang || sisaWaktu > 0f)))
             {
                 yield return null;
                 if (!dijeda) sisaFeedback -= Time.unscaledDeltaTime;
             }
 
+            if (menungguPercobaanUlang)
+            {
+                // Timer dapat habis saat bubble salah masih pecah. Proses
+                // timeout setelah animasi, bukan dengan coroutine bersamaan.
+                if (sisaWaktu <= 0f)
+                    JawabanHabis();
+                else
+                    LanjutSoalYangSama();
+                yield break;
+            }
+
+            // Hanya jawaban benar, timeout, atau nyawa habis mencapai cabang ini.
             if (nyawa <= 0 || nomor + 1 >= daftar.Length)
                 TampilkanHasil();
             else
@@ -709,6 +784,26 @@ namespace Kiniko.Gameplay
                 nomor++;
                 TampilkanSoal();
             }
+        }
+
+        private void LanjutSoalYangSama()
+        {
+            menungguPercobaanUlang = false;
+            feedback.text = "";
+            feedback.transform.parent.gameObject.SetActive(false);
+            ResetGenggam();
+            lock (handLock) frameTerakhir = handTerbaru.sequence;
+
+            // Jangan panggil TampilkanSoal(): nomor, waktu, dan posisi
+            // bubble lain harus tetap sama, bukan diinisialisasi ulang.
+            for (int i = 0; i < JumlahBubble; i++)
+            {
+                bool bolehDipilih = !bubbleDihapus[i] && ujiKlikMouse;
+                bubbles[i].interactable = bolehDipilih;
+                gambarBubble[i].raycastTarget = bolehDipilih;
+            }
+
+            status = Status.Bermain;
         }
 
         private void SembunyikanPartikel()
@@ -719,6 +814,7 @@ namespace Kiniko.Gameplay
         private void TampilkanHasil()
         {
             status = Status.Selesai;
+            menungguPercobaanUlang = false;
             // Musik berhenti; efek jawaban terakhir boleh selesai diputar.
             if (musikSource != null) musikSource.Stop();
             areaPilihan.gameObject.SetActive(false);
@@ -754,7 +850,6 @@ namespace Kiniko.Gameplay
 
             for (int i = 0; i < JumlahBubble; i++)
             {
-                int idx = i;
                 Image img = Gambar($"Bubble{i + 1}", areaPilihan,
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), warnaBubble[i], spriteBubble);
                 img.rectTransform.sizeDelta = new Vector2(240, 240);
@@ -763,7 +858,7 @@ namespace Kiniko.Gameplay
                 Button btn = img.gameObject.AddComponent<Button>();
                 btn.targetGraphic = img;
                 btn.transition = Selectable.Transition.None;
-                btn.onClick.AddListener(() => { if (ujiKlikMouse) PilihBubble(idx); });
+                btn.interactable = false;
                 gambarBubble[i] = img;
                 kelompokBubble[i] = group;
                 bubbles[i] = btn;
@@ -794,7 +889,7 @@ namespace Kiniko.Gameplay
 
             // Gunakan komponen header bersama, bukan membuat HUD kedua.
             gameHeader = new GameHeaderUI(root, font,
-                Mathf.Clamp(nyawaAwal, 1, 5), BukaPause, BatasBawahHeader);
+                nyawaAwal, BukaPause, BatasBawahHeader);
 
             Image papan = Kartu("FeedbackPanel", root,
                 new Vector2(.22f, .035f), new Vector2(.78f, .145f), Putih);
@@ -803,7 +898,8 @@ namespace Kiniko.Gameplay
             papan.gameObject.SetActive(false);
 
             cursor = Gambar("CursorTelapak", root,
-                new Vector2(.5f, .5f), new Vector2(.5f, .5f), Color.white, spriteBulat);
+                new Vector2(.5f, .5f), new Vector2(.5f, .5f),
+                new Color32(22, 120, 191, 255), spriteBulat);
             cursor.rectTransform.sizeDelta = new Vector2(30f, 30f);
             cursor.gameObject.SetActive(false);
 
