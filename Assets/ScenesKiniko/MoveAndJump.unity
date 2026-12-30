@@ -655,6 +655,7 @@ GameObject:
   - component: {fileID: 1232171367}
   - component: {fileID: 1232171372}
   - component: {fileID: 1232171373}
+  - component: {fileID: 1232171374}
   m_Layer: 5
   m_Name: CanvasCalibrationUI
   m_TagString: Untagged
@@ -804,6 +805,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 265f3cd18d994fe4ca514a72399e9062, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Kiniko.UI.CountdownHeaderUI
+--- !u!114 &1232171374
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1232171366}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dcc7a2c9e0783a84ca3129b714bd0959, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kiniko.UI.GameResultHeaderUI
 --- !u!1 &1348454664 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 284031704769c0b4fbb2c9291b2aa575, type: 3}
@@ -902,6 +915,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Kiniko.Gameplay.MoveAndJumpUI
   areaWebcam: {fileID: 1229135957}
   headerCountdown: {fileID: 1232171373}
+  headerHasil: {fileID: 1232171374}
   sesuaikanRasioKamera: 1
   rasioKameraCadangan: 1.7777778
   marginHorizontal: 0.045
@@ -1261,8 +1275,8 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
-  m_Antialiasing: 0
+  m_RenderPostProcessing: 1
+  m_Antialiasing: 2
   m_AntialiasingQuality: 2
   m_StopNaN: 0
   m_Dithering: 0
@@ -1348,7 +1362,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5158692485785395896, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 1536.4218
+      value: 1536.4216
       objectReference: {fileID: 0}
     - target: {fileID: 5158692485785395896, guid: 140d1d2c406167c50819d89f86d9092e, type: 3}
       propertyPath: m_AnchoredPosition.y
