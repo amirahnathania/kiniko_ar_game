@@ -35,6 +35,9 @@ public class BubbleGrabCalibration : MonoBehaviour
     [SerializeField]
     private GameObject modelBubble;
 
+    [SerializeField]
+    private Material materialBubble;
+
     [Header("Audio Bubble Grab")]
     [SerializeField] private AudioClip backgroundMusic;
     [SerializeField] private AudioClip correctAnswerSound;
@@ -52,6 +55,10 @@ public class BubbleGrabCalibration : MonoBehaviour
     [SerializeField] private CountdownHeaderUI headerCountdown;
     [SerializeField] private TMP_FontAsset fontCountdown;
     [SerializeField] private RectTransform areaWebcamCountdown;
+
+    [Header("Countdown Gameplay")]
+    [SerializeField] private AudioClip suaraCountdownGameplay;
+    [SerializeField] private CountdownHeaderUI headerCountdownGameplay;
 
     private const float BatasBawahHeader = .78f;
     private const float MarginHorizontal = .045f;
@@ -290,6 +297,7 @@ public class BubbleGrabCalibration : MonoBehaviour
         }
 
         demo.ModelBubble = modelBubble;
+        demo.MaterialBubble = materialBubble;
         demo.FontJawaban = fontJawaban;
 
         demo.AturAudio(
@@ -329,6 +337,7 @@ public class BubbleGrabCalibration : MonoBehaviour
             Debug.LogWarning("[KINIKO] Tambahkan CalibrationHeaderUI dan CountdownHeaderUI pada CalibrationPanel.", this);
 
         BuatTampilanCountdown();
+        BunyikanCountdownAwal();
 
         for (int angka = Mathf.Max(1, durasiCountdown); angka > 0; angka--)
         {
@@ -358,6 +367,29 @@ public class BubbleGrabCalibration : MonoBehaviour
         gameplayPanel.SetActive(true);
         Debug.Log("[KINIKO] Bubble Grab gameplay started!");
         gameObject.SetActive(false);
+    }
+
+    private void BunyikanCountdownAwal()
+    {
+        if (suaraCountdownGameplay == null)
+            return;
+
+        Canvas canvas = GetComponentInParent<Canvas>();
+
+        if (canvas == null)
+            return;
+
+        AudioSource pemutar =
+            canvas.gameObject.AddComponent<AudioSource>();
+
+        pemutar.playOnAwake = false;
+        pemutar.loop = false;
+        pemutar.spatialBlend = 0f;
+        pemutar.volume = 0.8f;
+        pemutar.clip = suaraCountdownGameplay;
+        pemutar.Play();
+
+        Destroy(pemutar, suaraCountdownGameplay.length + 0.2f);
     }
 
     private void SembunyikanIsiKalibrasi()

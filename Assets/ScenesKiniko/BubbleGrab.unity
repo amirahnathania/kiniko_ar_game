@@ -288,6 +288,7 @@ RectTransform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1670872678}
+  - {fileID: 1048172214}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -790,6 +791,70 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   annotation: {fileID: 227034123}
   _visualizeZ: 0
+--- !u!1 &1048172213
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1048172214}
+  - component: {fileID: 1048172216}
+  - component: {fileID: 1048172215}
+  m_Layer: 5
+  m_Name: HeaderCountdownGameplay
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!224 &1048172214
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1048172213}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 385040591}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 100, y: 100}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1048172215
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1048172213}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 265f3cd18d994fe4ca514a72399e9062, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kiniko.UI.CountdownHeaderUI
+--- !u!114 &1048172216
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1048172213}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9dc5e2de625475f4b94f3f67919e6a58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Kiniko.UI.CalibrationHeaderUI
+  mode: 1
+  font: {fileID: 11400000, guid: 5ce539cdd9e5944e0b72889b407cac99, type: 2}
+  areaWebcam: {fileID: 1229135957}
 --- !u!1 &1064799459
 GameObject:
   m_ObjectHideFlags: 0
@@ -1032,6 +1097,8 @@ MonoBehaviour:
   headerCountdown: {fileID: 1670872684}
   fontCountdown: {fileID: 11400000, guid: 5ce539cdd9e5944e0b72889b407cac99, type: 2}
   areaWebcamCountdown: {fileID: 1229135957}
+  suaraCountdownGameplay: {fileID: 8300000, guid: 028465c15668d2742830151b2e38cb3f, type: 3}
+  headerCountdownGameplay: {fileID: 1048172215}
 --- !u!114 &1670872683
 MonoBehaviour:
   m_ObjectHideFlags: 0
