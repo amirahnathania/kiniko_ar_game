@@ -39,6 +39,7 @@ namespace Kiniko.Gameplay
         // Cadangan posisi batas header ketika RectTransform Body belum siap.
         private const float BatasBawahHeaderCadangan = .78f;
         private TextMeshProUGUI jawabanKiri, jawabanKanan, info, countdown;
+        private Image gambarJawabanKiri, gambarJawabanKanan;
         private Sprite roundedSprite;
         private Rect viewportPixels;
         private BubbleStage stage;
@@ -103,9 +104,9 @@ namespace Kiniko.Gameplay
             roundedSprite = header.RoundedSprite;
 
             BuatJawaban("JawabanKiri", new Vector2(.025f, .31f), new Vector2(.30f, .58f),
-                new Rect(0, 0, .5f, 1), out jawabanKiri);
+                new Rect(0, 0, .5f, 1), out jawabanKiri, out gambarJawabanKiri);
             BuatJawaban("JawabanKanan", new Vector2(.70f, .31f), new Vector2(.975f, .58f),
-                new Rect(.5f, 0, .5f, 1), out jawabanKanan);
+                new Rect(.5f, 0, .5f, 1), out jawabanKanan, out gambarJawabanKanan);
             var barInfo = Kotak("Petunjuk", game, new Vector2(.17f,.02f), new Vector2(.83f,.095f),
                 new Color(.07f,.24f,.40f,.88f));
             info = Teks("Info", barInfo.rectTransform, "", new Vector2(.02f,.03f), new Vector2(.98f,.97f), 30, Color.white);
@@ -131,7 +132,13 @@ namespace Kiniko.Gameplay
             return true;
         }
 
-        private void BuatJawaban(string nama, Vector2 min, Vector2 max, Rect uv, out TextMeshProUGUI label)
+        private void BuatJawaban(
+            string nama,
+            Vector2 min,
+            Vector2 max,
+            Rect uv,
+            out TextMeshProUGUI label,
+            out Image answerImage)
         {
             RectTransform holder = Panel(nama, game, min, max);
             var o = new GameObject("Model3D", typeof(RectTransform), typeof(RawImage));
@@ -144,6 +151,10 @@ namespace Kiniko.Gameplay
             // Teks di atas render mesh asli, bukan di atas PNG bubble.
             label = Teks("LabelJawaban", holder, "", new Vector2(.10f,.15f), new Vector2(.90f,.85f), 47, Color.black);
             label.fontStyle |= FontStyles.Bold;
+            answerImage = Kotak("GambarJawaban", holder,
+                new Vector2(.18f, .50f), new Vector2(.82f, .95f), Color.white, false);
+            answerImage.preserveAspect = true;
+            answerImage.gameObject.SetActive(false);
         }
 
         private void BuatPause()
@@ -209,14 +220,42 @@ namespace Kiniko.Gameplay
             header.Tampilkan(tampil);
         }
 
-        public void TampilkanSoal(string teksSoal, Sprite gambar, int nomor, int total, string kiri, string kanan)
+        public void TampilkanSoal(
+            string teksSoal,
+            Sprite gambar,
+            int nomor,
+            int total,
+            string kiri,
+            string kanan,
+            Sprite gambarKiri = null,
+            Sprite gambarKanan = null)
         {
             header.TampilkanSoal(teksSoal, gambar, nomor, total);
-            jawabanKiri.text = kiri;
-            jawabanKanan.text = kanan;
+            TampilkanJawaban(jawabanKiri, gambarJawabanKiri, kiri, gambarKiri);
+            TampilkanJawaban(jawabanKanan, gambarJawabanKanan, kanan, gambarKanan);
             tataLetakKotor = true;
             SetPilihan(-1);
             SesuaikanArea();
+        }
+
+        private static void TampilkanJawaban(
+            TextMeshProUGUI label,
+            Image answerImage,
+            string text,
+            Sprite sprite)
+        {
+            label.text = text ?? string.Empty;
+            answerImage.sprite = sprite;
+            answerImage.gameObject.SetActive(sprite != null);
+
+            RectTransform labelRect = label.rectTransform;
+            labelRect.anchorMin = sprite == null
+                ? new Vector2(.10f, .15f)
+                : new Vector2(.08f, .04f);
+            labelRect.anchorMax = sprite == null
+                ? new Vector2(.90f, .85f)
+                : new Vector2(.92f, .46f);
+            labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
         }
 
         public void SetNyawa(int jumlah)

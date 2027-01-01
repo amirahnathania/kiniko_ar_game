@@ -120,3 +120,7 @@ InitTestScene*.unity*
 # Unity scene recovery backups
 /Assets/_Recovery/
 /Assets/_Recovery.meta
+
+# Device credentials are configured separately on each MAXHUB.
+/Assets/Resources/DeviceConnectionSettings.asset
+/Assets/Resources/DeviceConnectionSettings.asset.meta
