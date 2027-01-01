@@ -1,192 +1,277 @@
+using System;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 namespace Kiniko.Gameplay
 {
-    // One 3D model + one camera shared by all four answer bubbles.
-    // Does not change the answer model, hit test, timer or CanvasGroup pop effect.
+    // Seperti MoveAndJumpUI.BubbleStage: mesh asli, material runtime,
+    // lampu 3D dan kamera khusus. Empat bubble memakai atlas 2x2.
     public class BubbleGrabModelVisual : MonoBehaviour
     {
+        private const int Layer = 31;
+        private const float SetengahSel = 1.15f;
+        private const int ResolusiSel = 512;
         private GameObject stage;
         private Camera previewCamera;
         private RenderTexture target;
+        private Material[] material;
+        private RawImage[] visual;
+        private Color[] warnaMesh;
+        private bool[] warnaSudahDiatur;
 
-        public bool SiapkanModel(GameObject aset)
+        public bool SiapkanModel(GameObject aset, Material sumber, int jumlah)
         {
             if (target != null) return true;
+            if (jumlah < 1 || jumlah > 4) return false;
 
-            if (aset == null)
+            Mesh mesh = CariMeshBubble(aset);
+            if (mesh == null)
             {
-                Debug.LogWarning("[KINIKO] Model Bubble belum diisi pada Inspector BubbleGrabCalibration. " +
-                    "Bubble sprite bawaan tetap digunakan.");
+                Debug.LogWarning("[KINIKO] Mesh Bubble.fbx tidak ditemukan. Isi Model Bubble di CalibrationPanel.", this);
                 return false;
             }
 
-            // Instantiate in an inactive hierarchy: an FBX may contain its own
-            // camera/light. Those must never become active in the actual game.
-            stage = new GameObject("BubbleGrab_ModelPreview");
+            Bounds bounds = mesh.bounds;
+            Vector3 ukuran = bounds.size;
+            float terbesar = Mathf.Max(ukuran.x, Mathf.Max(ukuran.y, ukuran.z));
+            if (terbesar < .0001f)
+            {
+                Debug.LogWarning("[KINIKO] Ukuran mesh bubble tidak valid.", this);
+                return false;
+            }
+
+            Shader shader = null;
+            if (sumber == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Lit");
+                if (shader == null) shader = Shader.Find("Standard");
+                if (shader == null)
+                {
+                    Debug.LogWarning("[KINIKO] Shader Lit tidak ditemukan. Isi Material Bubble dari MoveAndJumpUI.", this);
+                    return false;
+                }
+            }
+            else if (sumber.shader == null || !sumber.shader.isSupported)
+            {
+                Debug.LogWarning("[KINIKO] Shader Material Bubble tidak didukung.", this);
+                return false;
+            }
+
+            stage = new GameObject("BubbleGrab3DStage");
             stage.SetActive(false);
-            GameObject model = Instantiate(aset, stage.transform, false);
-            model.name = "ModelBubble";
+            stage.transform.position = new Vector3(10000f, 10000f, 10000f);
 
-            // Only use the visual meshes of the asset. In particular, an imported
-            // Blender camera with no Target Texture would draw across the game view.
-            foreach (Camera kameraAsli in model.GetComponentsInChildren<Camera>(true))
+            target = new RenderTexture(ResolusiSel * 2, ResolusiSel * 2,
+                24, RenderTextureFormat.ARGB32)
             {
-                kameraAsli.enabled = false;
-                if (kameraAsli.CompareTag("MainCamera"))
-                    kameraAsli.tag = "Untagged";
-            }
-            foreach (Light lampuAsli in model.GetComponentsInChildren<Light>(true))
-                lampuAsli.enabled = false;
-            foreach (AudioListener listener in model.GetComponentsInChildren<AudioListener>(true))
-                listener.enabled = false;
-            // Use a separate render layer, and position the preview far from gameplay.
-            // Layer 2 is Unity's built-in Ignore Raycast layer.
-            const int layer = 2;
-            int mask = 1 << layer;
-            foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
-                t.gameObject.layer = layer;
-            foreach (Collider c in model.GetComponentsInChildren<Collider>(true))
-                c.enabled = false;
-            foreach (Collider2D c in model.GetComponentsInChildren<Collider2D>(true))
-                c.enabled = false;
-
-            // The imported cameras are disabled before any object is activated.
-            // Keep the stage away from the real scene even during bounds setup.
-            stage.transform.position = new Vector3(0f, -10000f, 0f);
-            model.SetActive(true);
-            stage.SetActive(true);
-
-            if (!AmbilBounds(model, out Bounds bounds))
-            {
-                Debug.LogWarning("[KINIKO] Bubble.fbx tidak memiliki renderer yang aktif.");
-                Bersihkan();
-                return false;
-            }
-
-            // Normalize import size and center it, independent of the FBX pivot.
-            float ukuran = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
-            if (ukuran <= 0.0001f)
-            {
-                Debug.LogWarning("[KINIKO] Ukuran Bubble.fbx terlalu kecil atau tidak valid.");
-                Bersihkan();
-                return false;
-            }
-            model.transform.localScale *= 1.8f / ukuran;
-            if (!AmbilBounds(model, out bounds))
-            {
-                Bersihkan();
-                return false;
-            }
-            // Center the model relative to the preview stage, not world origin.
-            model.transform.position += stage.transform.position - bounds.center;
-            float halfSize = Mathf.Max(bounds.extents.x, bounds.extents.y);
-
-            target = new RenderTexture(512, 512, 24, RenderTextureFormat.ARGB32)
-            {
-                name = "BubbleGrabModelRT",
+                name = "BubbleGrab3DAtlas",
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp,
-                useMipMap = false
+                useMipMap = false,
+                antiAliasing = 1
             };
             if (!target.Create())
             {
-                Debug.LogWarning("[KINIKO] RenderTexture model bubble gagal dibuat.");
+                Debug.LogWarning("[KINIKO] RenderTexture bubble 3D gagal dibuat.", this);
                 Bersihkan();
                 return false;
             }
 
-            // Configure the camera while inactive; it must never render to Display 1.
-            GameObject cameraObject = new GameObject("KameraModelBubble");
-            cameraObject.SetActive(false);
-            cameraObject.transform.SetParent(stage.transform, false);
-            cameraObject.transform.localPosition = new Vector3(0f, 0f, -4f);
-            cameraObject.transform.localRotation = Quaternion.identity;
-            previewCamera = cameraObject.AddComponent<Camera>();
-            previewCamera.enabled = false;
-            cameraObject.tag = "Untagged";
-            previewCamera.clearFlags = CameraClearFlags.SolidColor;
-            previewCamera.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            previewCamera.targetTexture = target;
-            previewCamera.cullingMask = mask;
+            var objKamera = new GameObject("KameraBubble3D", typeof(Camera));
+            objKamera.transform.SetParent(stage.transform, false);
+            objKamera.transform.localPosition = new Vector3(0f, 0f, -6f);
+            previewCamera = objKamera.GetComponent<Camera>();
             previewCamera.orthographic = true;
-            previewCamera.orthographicSize = Mathf.Max(0.1f, halfSize * 1.07f);
+            previewCamera.orthographicSize = SetengahSel * 2f;
             previewCamera.aspect = 1f;
-            previewCamera.nearClipPlane = 0.01f;
-            previewCamera.farClipPlane = 12f;
+            previewCamera.nearClipPlane = .1f;
+            previewCamera.farClipPlane = 18f;
+            previewCamera.clearFlags = CameraClearFlags.SolidColor;
+            previewCamera.backgroundColor = Color.clear;
+            previewCamera.cullingMask = 1 << Layer;
             previewCamera.allowHDR = false;
             previewCamera.allowMSAA = false;
             previewCamera.depth = -100f;
+            previewCamera.targetTexture = target;
+
+            material = new Material[jumlah];
+            visual = new RawImage[jumlah];
+            warnaMesh = new Color[jumlah];
+            warnaSudahDiatur = new bool[jumlah];
+
+            // Arahkan mesh yang pipih ke kamera, tetapi pertahankan bentuk
+            // bulat asli Bubble.fbx. Normalisasi dari bounds seperti MoveAndJump.
+            Quaternion rot = Quaternion.identity;
+            float terkecil = Mathf.Min(ukuran.x, Mathf.Min(ukuran.y, ukuran.z));
+            if (terkecil < terbesar * .65f)
+            {
+                if (ukuran.y <= ukuran.x && ukuran.y <= ukuran.z)
+                    rot = Quaternion.Euler(90f, 0f, 0f);
+                else if (ukuran.x <= ukuran.y && ukuran.x <= ukuran.z)
+                    rot = Quaternion.Euler(0f, 90f, 0f);
+            }
+            float skala = 2.10f / terbesar;
+
+            for (int i = 0; i < jumlah; i++)
+            {
+                // Seluruh material sumber disalin. Asset milik Move and Jump
+                // tidak pernah diubah, sekalipun warna bubble berganti.
+                var m = sumber != null ? new Material(sumber) : new Material(shader);
+                m.name = "BubbleGrab_Material_" + i;
+                if (sumber == null)
+                {
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", .55f);
+                    if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", .55f);
+                    if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+                }
+                material[i] = m;
+
+                var obj = new GameObject("Bubble3D_" + i,
+                    typeof(MeshFilter), typeof(MeshRenderer));
+                obj.layer = Layer;
+                obj.transform.SetParent(stage.transform, false);
+                obj.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = obj.GetComponent<MeshRenderer>();
+                // Satu material yang sama untuk setiap submesh model ini.
+                var bahan = new Material[Mathf.Max(1, mesh.subMeshCount)];
+                for (int j = 0; j < bahan.Length; j++) bahan[j] = m;
+                renderer.sharedMaterials = bahan;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+
+                Vector3 pusat = new Vector3(
+                    i % 2 == 0 ? -SetengahSel : SetengahSel,
+                    i / 2 == 0 ? -SetengahSel : SetengahSel, 0f);
+                obj.transform.localRotation = rot;
+                obj.transform.localScale = Vector3.one * skala;
+                obj.transform.localPosition = pusat - rot * (bounds.center * skala);
+            }
+
+            // Nilai pencahayaan mengikuti BubbleStage di MoveAndJumpUI.
+            Cahaya("Key", new Vector3(-2.5f, 3f, -3.5f), 4.5f);
+            Cahaya("Fill", new Vector3(2.5f, -1f, -3f), 2.5f);
+
+            // Render hanya ketika warna berubah, bukan terus menerus.
+            RenderPipelineManager.endCameraRendering += RenderSelesai;
+            Camera.onPostRender += RenderSelesaiBuiltIn;
+            stage.SetActive(true);
             previewCamera.enabled = true;
-            cameraObject.SetActive(true);
 
-            // Local preview lights won't illuminate the real gameplay camera.
-            BuatLampu("Key", new Vector3(-2f, 3f, -3f), 4f, mask);
-            BuatLampu("Fill", new Vector3(2f, 1f, -2f), 2f, mask);
-
-            Debug.Log("[KINIKO] Model Bubble.fbx berhasil disiapkan.");
+            Debug.Log("[KINIKO] Bubble Grab: mesh 3D dan material siap (" +
+                material[0].shader.name + ").", this);
             return true;
         }
 
-        // Call after adding Button, before creating the answer label. Keep
-        // the original Image and RectTransform as the game's bubble reference.
-        public void Pasang(Image image, Button button)
+        // Memilih mesh bubble asli, bukan kamera, lampu atau objek Blender lain.
+        private static Mesh CariMeshBubble(GameObject aset)
         {
-            if (target == null || image == null || button == null) return;
+            if (aset == null) return null;
+            Mesh dipilih = null;
+            float nilaiTerbaik = -1f;
+            bool bernamaBubble = false;
+            foreach (var filter in aset.GetComponentsInChildren<MeshFilter>(true))
+            {
+                Mesh mesh = filter.sharedMesh;
+                if (mesh == null || mesh.vertexCount < 3) continue;
+                Vector3 s = mesh.bounds.size;
+                float nilai = Mathf.Max(s.x, Mathf.Max(s.y, s.z));
+                bool namaCocok = filter.name.IndexOf("bubble", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    mesh.name.IndexOf("bubble", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (dipilih == null || (namaCocok && !bernamaBubble) ||
+                    (namaCocok == bernamaBubble && nilai > nilaiTerbaik))
+                {
+                    dipilih = mesh;
+                    bernamaBubble = namaCocok;
+                    nilaiTerbaik = nilai;
+                }
+            }
+            return dipilih;
+        }
 
-            var go = new GameObject("VisualBubbleFBX", typeof(RectTransform), typeof(RawImage));
+        public void Pasang(Image image, Button button, int indeks)
+        {
+            if (target == null || image == null || button == null ||
+                indeks < 0 || indeks >= visual.Length) return;
+
+            var go = new GameObject("VisualBubble3D", typeof(RectTransform), typeof(RawImage));
             go.transform.SetParent(image.transform, false);
             go.transform.SetAsFirstSibling();
-            RectTransform rt = (RectTransform)go.transform;
+            var rt = (RectTransform)go.transform;
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
 
-            RawImage raw = go.GetComponent<RawImage>();
+            var raw = go.GetComponent<RawImage>();
             raw.texture = target;
-            raw.color = image.color;
-            raw.raycastTarget = image.raycastTarget;
-            // Mouse clicks on the RawImage bubble propagate to the existing Button.
+            raw.uvRect = new Rect((indeks % 2) * .5f, (indeks / 2) * .5f, .5f, .5f);
+            raw.raycastTarget = false;
+            visual[indeks] = raw;
             button.targetGraphic = raw;
             image.enabled = false;
-            // CanvasGroup + RectTransform on the parent still control the pop animation.
+
+            AturWarna(indeks, image.color);
         }
 
-        private static bool AmbilBounds(GameObject model, out Bounds hasil)
+        // Warna diberikan ke shader 3D, bukan menimpa seluruh tekstur 3D.
+        // Alpha UI tetap mengikuti aturan transparansi Bubble Grab sebelumnya.
+        public bool AturWarna(int indeks, Color warna)
         {
-            hasil = new Bounds();
-            bool ada = false;
-            foreach (Renderer r in model.GetComponentsInChildren<Renderer>(false))
-            {
-                if (!r.enabled || r.bounds.size.sqrMagnitude <= 0f) continue;
-                if (!ada)
-                {
-                    hasil = r.bounds;
-                    ada = true;
-                }
-                else hasil.Encapsulate(r.bounds);
-            }
-            return ada;
+            if (target == null || material == null || indeks < 0 ||
+                indeks >= material.Length || visual[indeks] == null)
+                return false;
+
+            visual[indeks].color = new Color(1f, 1f, 1f, warna.a);
+            Color warnaLit = new Color(warna.r, warna.g, warna.b, 1f);
+            if (warnaSudahDiatur[indeks] && warnaMesh[indeks] == warnaLit)
+                return true;
+
+            warnaMesh[indeks] = warnaLit;
+            warnaSudahDiatur[indeks] = true;
+            var m = material[indeks];
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", warnaLit);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", warnaLit);
+            if (previewCamera != null) previewCamera.enabled = true;
+            return true;
         }
 
-        private void BuatLampu(string nama, Vector3 posisi, float intensitas, int mask)
+        private void Cahaya(string nama, Vector3 posisi, float daya)
         {
-            var go = new GameObject(nama, typeof(Light));
-            go.transform.SetParent(stage.transform, false);
-            go.transform.localPosition = posisi;
-            Light lampu = go.GetComponent<Light>();
+            var obj = new GameObject(nama, typeof(Light));
+            obj.transform.SetParent(stage.transform, false);
+            obj.transform.localPosition = posisi;
+            var lampu = obj.GetComponent<Light>();
             lampu.type = LightType.Point;
-            lampu.range = 8f;
-            lampu.intensity = intensitas;
-            lampu.cullingMask = mask;
+            lampu.range = 12f;
+            lampu.intensity = daya;
+            lampu.cullingMask = 1 << Layer;
             lampu.shadows = LightShadows.None;
+        }
+
+        private void RenderSelesai(ScriptableRenderContext ctx, Camera rendered)
+        {
+            if (rendered == previewCamera && previewCamera != null)
+                previewCamera.enabled = false;
+        }
+
+        private void RenderSelesaiBuiltIn(Camera rendered)
+        {
+            if (rendered == previewCamera && previewCamera != null)
+                previewCamera.enabled = false;
+        }
+
+        private void LateUpdate()
+        {
+            if (target != null && !target.IsCreated() && target.Create() &&
+                previewCamera != null)
+                previewCamera.enabled = true;
         }
 
         private void OnEnable()
         {
             if (stage != null) stage.SetActive(true);
+            if (previewCamera != null) previewCamera.enabled = true;
         }
 
         private void OnDisable()
@@ -201,24 +286,27 @@ namespace Kiniko.Gameplay
 
         private void Bersihkan()
         {
+            RenderPipelineManager.endCameraRendering -= RenderSelesai;
+            Camera.onPostRender -= RenderSelesaiBuiltIn;
             if (stage != null) stage.SetActive(false);
             if (previewCamera != null)
             {
                 previewCamera.enabled = false;
                 previewCamera.targetTexture = null;
             }
-
             if (target != null)
             {
                 target.Release();
                 Destroy(target);
                 target = null;
             }
-            if (stage != null)
-            {
-                Destroy(stage);
-                stage = null;
-            }
+            if (material != null)
+                foreach (var m in material)
+                    if (m != null) Destroy(m);
+            material = null;
+            visual = null;
+            if (stage != null) Destroy(stage);
+            stage = null;
             previewCamera = null;
         }
     }
