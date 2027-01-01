@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Mediapipe.Tasks.Vision.HandLandmarker;
+using Kiniko.Device;
 using Kiniko.UI;
 using TMPro;
 using UnityEngine;
@@ -151,6 +152,7 @@ namespace Kiniko.Gameplay
         private readonly int[] urutanMuncul = new int[JumlahBubble];
         private readonly Button[] bubbles = new Button[JumlahBubble];
         private readonly Image[] gambarBubble = new Image[JumlahBubble];
+        private readonly Image[] gambarJawaban = new Image[JumlahBubble];
         private readonly CanvasGroup[] kelompokBubble = new CanvasGroup[JumlahBubble];
         private readonly TMP_Text[] teksBubble = new TMP_Text[JumlahBubble];
         private readonly Image[] partikel = new Image[JumlahPartikel];
@@ -361,11 +363,41 @@ namespace Kiniko.Gameplay
             SembunyikanHasil();
             gameHeader.Tampilkan(true);
             SembunyikanPartikel();
-            // Titik integrasi data soal dari API kelak.
-            daftar = BubbleGrabDemoQuestions.BuatSoal();
+            DeviceQuizSet quizSet = DeviceQuizSession.Current;
+            if (quizSet != null)
+            {
+                if (quizSet.ModeId != "bubble-grab")
+                {
+                    DeviceDeliveryClient.ReportQuizFailure(
+                        "Bubble Grab received a quiz set for a different game mode.");
+                    return;
+                }
+
+                daftar = new BubbleGrabQuestion[quizSet.Questions.Length];
+                for (int i = 0; i < quizSet.Questions.Length; i++)
+                {
+                    DeviceQuizQuestion question = quizSet.Questions[i];
+                    daftar[i] = new BubbleGrabQuestion(
+                        question.Text,
+                        question.Answers[0],
+                        question.Answers[1],
+                        question.Answers[2],
+                        question.Answers[3],
+                        question.CorrectIndex,
+                        question.Image,
+                        question.TimeDuration,
+                        question.AnswerImages);
+                }
+            }
+            else
+            {
+                daftar = BubbleGrabDemoQuestions.BuatSoal();
+            }
 
             if (daftar == null || daftar.Length == 0)
             {
+                if (quizSet != null)
+                    DeviceDeliveryClient.ReportQuizFailure("Bubble Grab received an empty quiz set.");
                 status = Status.Selesai;
                 gameHeader.TampilkanSoal("Belum ada soal.", null, 0, 0);
                 gameHeader.SetTimer(0f);
@@ -388,6 +420,7 @@ namespace Kiniko.Gameplay
             PerbaruiHati();
             areaPilihan.gameObject.SetActive(true);
             TampilkanSoal();
+            if (quizSet != null) DeviceDeliveryClient.NotifyQuizReady();
 
             // Mulai musik hanya setelah gameplay dan soal siap.
             // Main Lagi mengulang musik dari awal.
@@ -404,7 +437,7 @@ namespace Kiniko.Gameplay
             feedback.color = Tinta;
             feedback.transform.parent.gameObject.SetActive(false);
             menungguPercobaanUlang = false;
-            sisaWaktu = waktuPerSoal;
+            sisaWaktu = Mathf.Max(1f, q.TimeDuration);
             PerbaruiTimer();
 
             for (int i = 0; i < JumlahBubble; i++) urutanJawaban[i] = i;
@@ -423,7 +456,21 @@ namespace Kiniko.Gameplay
             AcakJadwalMunculBubble();
             for (int i = 0; i < JumlahBubble; i++)
             {
-                teksBubble[i].text = q.Jawaban[urutanJawaban[i]];
+                int answerIndex = urutanJawaban[i];
+                teksBubble[i].text = q.Jawaban[answerIndex];
+                Sprite answerImage = q.GambarJawaban == null
+                    ? null
+                    : q.GambarJawaban[answerIndex];
+                gambarJawaban[i].sprite = answerImage;
+                gambarJawaban[i].gameObject.SetActive(answerImage != null);
+                RectTransform answerTextRect = teksBubble[i].rectTransform;
+                answerTextRect.anchorMin = answerImage == null
+                    ? new Vector2(.06f, .15f)
+                    : new Vector2(.06f, .03f);
+                answerTextRect.anchorMax = answerImage == null
+                    ? new Vector2(.94f, .85f)
+                    : new Vector2(.94f, .42f);
+                answerTextRect.offsetMin = answerTextRect.offsetMax = Vector2.zero;
                 kelompokBubble[i].alpha = 1f;
                 gambarBubble[i].rectTransform.localScale = Vector3.one;
 
@@ -1185,6 +1232,10 @@ namespace Kiniko.Gameplay
                 teksBubble[i] = Teks("Jawaban", img.transform,
                     new Vector2(.06f, .15f),
                     new Vector2(.94f, .85f), 52, Color.white);
+                gambarJawaban[i] = Gambar("GambarJawaban", img.transform,
+                    new Vector2(.20f, .46f), new Vector2(.80f, .96f), Color.white);
+                gambarJawaban[i].preserveAspect = true;
+                gambarJawaban[i].gameObject.SetActive(false);
 
                 if (FontJawaban != null)
                 {

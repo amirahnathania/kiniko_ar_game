@@ -1,4 +1,5 @@
 using Mediapipe.Tasks.Vision.PoseLandmarker;
+using Kiniko.Device;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -146,11 +147,44 @@ namespace Kiniko.Gameplay
         // Event pada CalibrationButton tetap memanggil method lama ini.
         public void MulaiDemo()
         {
-            MulaiDenganSoal(MoveAndJumpDemoQuestions.BuatSoal(gambarHidung));
+            DeviceQuizSet quizSet = DeviceQuizSession.Current;
+            if (quizSet == null)
+            {
+                MulaiDenganSoal(MoveAndJumpDemoQuestions.BuatSoal(gambarHidung));
+                return;
+            }
+
+            if (quizSet.ModeId != "move-jump")
+            {
+                DeviceDeliveryClient.ReportQuizFailure(
+                    "Move & Jump received a quiz set for a different game mode.");
+                return;
+            }
+
+            var questions = new MoveAndJumpQuestion[quizSet.Questions.Length];
+            for (int i = 0; i < quizSet.Questions.Length; i++)
+            {
+                DeviceQuizQuestion question = quizSet.Questions[i];
+                questions[i] = new MoveAndJumpQuestion(
+                    question.Text,
+                    question.Answers[0],
+                    question.Answers[1],
+                    question.CorrectIndex,
+                    question.Image,
+                    question.TimeDuration,
+                    question.AnswerImages[0],
+                    question.AnswerImages[1]);
+            }
+
+            MulaiDenganSoal(questions);
+            if (state == State.BelumMulai)
+                DeviceDeliveryClient.ReportQuizFailure(
+                    "Move & Jump could not start because the received quiz data is invalid.");
+            else
+                DeviceDeliveryClient.NotifyQuizReady();
         }
 
-        // Ketika API sudah tersedia, panggil method ini dengan data dari API
-        // setelah kalibrasi selesai. UI tidak perlu mengambil soal sendiri.
+        // Dipanggil setelah kalibrasi selesai; gunakan soal website jika ada.
         public void MulaiDenganSoal(MoveAndJumpQuestion[] soal)
         {
             if (state != State.BelumMulai) return;
@@ -172,8 +206,10 @@ namespace Kiniko.Gameplay
             }
             foreach (var q in soal)
             {
-                if (q == null || string.IsNullOrWhiteSpace(q.Pertanyaan) ||
-                    string.IsNullOrWhiteSpace(q.Jawaban1) || string.IsNullOrWhiteSpace(q.Jawaban2) ||
+                if (q == null ||
+                    (string.IsNullOrWhiteSpace(q.Pertanyaan) && q.Gambar == null) ||
+                    (string.IsNullOrWhiteSpace(q.Jawaban1) && q.GambarJawaban1 == null) ||
+                    (string.IsNullOrWhiteSpace(q.Jawaban2) && q.GambarJawaban2 == null) ||
                     q.IndeksBenar < 0 || q.IndeksBenar > 1)
                 {
                     Debug.LogError("Move & Jump: data soal atau jawaban tidak valid.");
@@ -419,14 +455,17 @@ namespace Kiniko.Gameplay
             state = State.Bermain;
             pilihan = -1;
             siapLompat = false;
-            sisaWaktu = Mathf.Max(1f, waktuPerSoal);
+            sisaWaktu = Mathf.Max(1f, daftar[nomor].TimeDuration);
             simulasiPosisi = 0;
             var q = daftar[nomor];
             bool tukar = Random.Range(0, 2) == 1;
             string kiri = tukar ? q.Jawaban2 : q.Jawaban1;
             string kanan = tukar ? q.Jawaban1 : q.Jawaban2;
+            Sprite gambarKiri = tukar ? q.GambarJawaban2 : q.GambarJawaban1;
+            Sprite gambarKanan = tukar ? q.GambarJawaban1 : q.GambarJawaban2;
             jawabanBenar = tukar ? 1 - q.IndeksBenar : q.IndeksBenar;
-            ui.TampilkanSoal(q.Pertanyaan, q.Gambar, nomor + 1, daftar.Length, kiri, kanan);
+            ui.TampilkanSoal(q.Pertanyaan, q.Gambar, nomor + 1, daftar.Length,
+                kiri, kanan, gambarKiri, gambarKanan);
             ui.SetNyawa(nyawa);
             ui.SetTimer(sisaWaktu);
             ui.SetInfo("Geser ke kiri atau kanan untuk memilih jawaban.");

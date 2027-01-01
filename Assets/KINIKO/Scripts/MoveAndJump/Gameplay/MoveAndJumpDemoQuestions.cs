@@ -10,15 +10,23 @@ namespace Kiniko.Gameplay
         public readonly string Jawaban2;
         public readonly int IndeksBenar; // 0 = Jawaban1, 1 = Jawaban2
         public readonly Sprite Gambar;
+        public readonly Sprite GambarJawaban1;
+        public readonly Sprite GambarJawaban2;
+        public readonly int TimeDuration;
 
         public MoveAndJumpQuestion(string pertanyaan, string jawaban1,
-            string jawaban2, int indeksBenar, Sprite gambar = null)
+            string jawaban2, int indeksBenar, Sprite gambar = null,
+            int timeDuration = 60, Sprite gambarJawaban1 = null,
+            Sprite gambarJawaban2 = null)
         {
             Pertanyaan = pertanyaan;
             Jawaban1 = jawaban1;
             Jawaban2 = jawaban2;
             IndeksBenar = indeksBenar;
             Gambar = gambar;
+            TimeDuration = timeDuration;
+            GambarJawaban1 = gambarJawaban1;
+            GambarJawaban2 = gambarJawaban2;
         }
     }
 

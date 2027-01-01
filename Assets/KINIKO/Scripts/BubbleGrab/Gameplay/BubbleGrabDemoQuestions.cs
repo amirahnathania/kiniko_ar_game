@@ -11,18 +11,27 @@ namespace Kiniko.Gameplay
         public readonly string[] Jawaban;
         public readonly int IndeksBenar;
         public readonly Sprite Gambar;
+        public readonly Sprite[] GambarJawaban;
+        public readonly int TimeDuration;
 
         public BubbleGrabQuestion(string pertanyaan,
             string jawaban1, string jawaban2, string jawaban3, string jawaban4,
-            int indeksBenar, Sprite gambar = null)
+            int indeksBenar, Sprite gambar = null, int timeDuration = 60,
+            Sprite[] gambarJawaban = null)
         {
             if (indeksBenar < 0 || indeksBenar > 3)
                 throw new ArgumentOutOfRangeException(nameof(indeksBenar));
+            if (timeDuration < 1)
+                throw new ArgumentOutOfRangeException(nameof(timeDuration));
+            if (gambarJawaban != null && gambarJawaban.Length != 4)
+                throw new ArgumentException("Bubble Grab requires four answer images.", nameof(gambarJawaban));
 
             Pertanyaan = pertanyaan;
             Jawaban = new[] { jawaban1, jawaban2, jawaban3, jawaban4 };
             IndeksBenar = indeksBenar;
             Gambar = gambar;
+            TimeDuration = timeDuration;
+            GambarJawaban = gambarJawaban;
         }
     }
 
